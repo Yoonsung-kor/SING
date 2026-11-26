@@ -40,3 +40,61 @@ export function roundTargets(top, pattern, tunables = DRILL) {
 export function roundFits(top, pattern) {
   return top - span(pattern) >= DRILL.minMidi && top <= DRILL.maxMidi;
 }
+
+const centsOff = (midi, target) => (midi - target) * 100;
+const spreadOf = cents => {
+  if (!cents.length) return null;
+  const mean = cents.reduce((sum, value) => sum + value, 0) / cents.length;
+  return Math.round(Math.sqrt(cents.reduce((sum, value) => sum + (value - mean) ** 2, 0) / cents.length));
+};
+
+/**
+ * One sung round, note by note. A note's window leaves out the way in (`onset`) and allows for the singer and the
+ * analysis being a little late (`lag`); the note is hit when at least `hitRatio` of the window's readings (silence
+ * counts against it) sit inside the band. The spread is how much the in-band readings moved, in cents.
+ */
+export function judgeRound(targets, frames, pattern, tunables = DRILL) {
+  const notes = targets.map(target => {
+    const from = target.start + tunables.onset + tunables.lag;
+    const to = target.end + tunables.lag;
+    const inWindow = frames.filter(frame => frame.t >= from - 1e-9 && frame.t < to - 1e-9);
+    const inside = inWindow.filter(frame => Number.isFinite(frame.midi) && Math.abs(centsOff(frame.midi, target.midi)) <= tunables.band);
+    const ratio = inWindow.length ? inside.length / inWindow.length : 0;
+    return { midi: target.midi, hit: ratio >= tunables.hitRatio, ratio, spread: spreadOf(inside.map(frame => centsOff(frame.midi, target.midi))) };
+  });
+  const hits = notes.filter(note => note.hit).length;
+  return { notes, hits, total: notes.length, passed: hits >= PATTERNS[pattern].pass };
+}
+
+/** A climb: rounds a semitone apart, from `top` up. */
+export function startClimb(top, pattern) {
+  return { pattern, top, rounds: [], fails: 0, status: 'running', endReason: null };
+}
+
+const ended = (climb, endReason) => ({ ...climb, status: 'ended', endReason });
+
+/**
+ * After a round: a pass goes a semitone up, a miss repeats the round once; two misses in a row, twelve rounds, or a
+ * next round the piano cannot play end the climb.
+ */
+export function nextClimb(climb, judged, tunables = DRILL) {
+  if (climb.status !== 'running') return climb;
+  const rounds = [...climb.rounds, { top: climb.top, hits: judged.hits, total: judged.total, passed: judged.passed }];
+  const fails = judged.passed ? 0 : climb.fails + 1;
+  const next = { ...climb, rounds, fails, top: judged.passed ? climb.top + 1 : climb.top };
+  if (fails >= tunables.failLimit) return ended(next, 'limit');
+  if (rounds.length >= tunables.maxRounds) return ended(next, 'done');
+  if (!roundFits(next.top, climb.pattern)) return ended(next, 'range');
+  return next;
+}
+
+/** The climb stopped by the singer: 'hard' (from here it is hard), 'pain', or 'left' (the screen was left). */
+export function endClimb(climb, reason) {
+  return climb.status === 'running' ? ended(climb, reason) : climb;
+}
+
+/** The highest round top that was passed, or null. */
+export function climbTop(climb) {
+  const passed = climb.rounds.filter(round => round.passed).map(round => round.top);
+  return passed.length ? Math.max(...passed) : null;
+}
