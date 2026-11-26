@@ -29,6 +29,13 @@ export function finishLesson(session, reason = 'user') {
   return { ...session, status: 'finished', phase: 'result', stopReason: reason };
 }
 
+/** A humming lesson left unfinished from before the pitch practice: kept once as interrupted, and the draft cleared. */
+export function retireDraft(state, now = new Date()) {
+  if (!state.draft) return state;
+  const retired = finishLesson(state.draft, 'interrupted');
+  return { ...state, sessions: [...state.sessions.filter(session => session.id !== retired.id), retired], draft: null };
+}
+
 export function recordAttempt(session, measurement, comfort, now = new Date()) {
   if (session.status !== 'exploring') return session;
   if (!['comfortable', 'effort', 'unsure', 'pain'].includes(comfort)) throw new Error('체감 응답을 선택해 주세요.');

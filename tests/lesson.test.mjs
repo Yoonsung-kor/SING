@@ -114,3 +114,15 @@ test('local day and week are calendar dates without UTC round trip', () => {
   assert.equal(week[0], '2026-09-21');
   assert.equal(week[6], '2026-09-27');
 });
+
+test('a humming draft left from before is retired once as an interrupted lesson', async () => {
+  const { retireDraft } = await import('../src/lesson.js');
+  const { defaultState } = await import('../src/storage.js');
+  const draft = { id: 's1', startedAt: '2026-11-20T10:00:00.000Z', day: '2026-11-20', status: 'exploring', phase: 'confirm', targetMidi: 60, attempts: [], retryCount: 0, stopReason: null };
+  const once = retireDraft({ ...defaultState(), draft });
+  assert.equal(once.draft, null);
+  assert.deepEqual(once.sessions.map(s => [s.id, s.status, s.stopReason]), [['s1', 'finished', 'interrupted']]);
+  assert.equal(retireDraft(once), once, 'nothing to retire returns the same state');
+  const replaced = retireDraft({ ...defaultState(), sessions: [{ ...draft }], draft });
+  assert.equal(replaced.sessions.length, 1, 'a draft already listed is replaced, not doubled');
+});

@@ -1,5 +1,7 @@
-// The pitch practice: the values it runs on, the scale patterns, where a climb starts and each round's note times.
+// The pitch practice: the values it runs on, the scale patterns, where a climb starts and each round's note times,
+// how a round is judged, and what is kept of it (numbers only, never sound).
 // Pure, so node tests can check it; the live part (microphone, piano, drawing) is src/drill-runner.js.
+import { RANGE_BOUNDS } from './vocal-range.js';
 
 /**
  * Starting values, all in one place, to be tuned on the phone: the band (cents either side of a target), the ladder's
@@ -97,4 +99,86 @@ export function endClimb(climb, reason) {
 export function climbTop(climb) {
   const passed = climb.rounds.filter(round => round.passed).map(round => round.top);
   return passed.length ? Math.max(...passed) : null;
+}
+
+/** What is kept of a finished climb: the rounds as numbers, why it ended, and the highest round passed. */
+export function scaleRecord(climb, { id, startedAt, endedAt, day }) {
+  return {
+    id, kind: 'scale', day, startedAt, endedAt, endReason: climb.endReason, pattern: climb.pattern,
+    rounds: climb.rounds.map(({ top, hits, total, passed }) => ({ top, hits, total, passed })), topMidi: climbTop(climb),
+  };
+}
+
+const END_REASONS = ['done', 'limit', 'range', 'hard', 'pain', 'left'];
+const KEYS = {
+  scale: ['id', 'kind', 'day', 'startedAt', 'endedAt', 'endReason', 'pattern', 'rounds', 'topMidi'],
+  ladder: ['id', 'kind', 'day', 'startedAt', 'endedAt', 'endReason', 'goalMidi', 'steps', 'topMidi'],
+};
+const MAX_ROUNDS = 20;
+const MAX_STEPS = 12;
+
+/** A saved practice from storage or a backup; anything else, or any extra field, is refused. */
+export function validateDrill(value, path) {
+  const invalid = at => { throw new Error(`Invalid backup: ${at}`); };
+  const object = (item, at) => { if (!item || typeof item !== 'object' || Array.isArray(item)) invalid(at); };
+  const midi = (item, at) => { if (!Number.isInteger(item) || item < 0 || item > 127) invalid(at); };
+  const exactKeys = (item, keys, at) => { const own = Object.keys(item); if (own.length !== keys.length || own.some(key => !keys.includes(key))) invalid(at); };
+  const time = (item, at) => { if (typeof item !== 'string' || item.length > 64 || !Number.isFinite(Date.parse(item))) invalid(at); };
+  object(value, path);
+  if (!KEYS[value.kind]) invalid(`${path}.kind`);
+  exactKeys(value, KEYS[value.kind], path);
+  if (typeof value.id !== 'string' || !value.id.trim() || value.id.length > 512) invalid(`${path}.id`);
+  const date = typeof value.day === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value.day) ? new Date(`${value.day}T00:00:00.000Z`) : null;
+  if (!date || !Number.isFinite(date.valueOf()) || date.toISOString().slice(0, 10) !== value.day) invalid(`${path}.day`);
+  time(value.startedAt, `${path}.startedAt`);
+  time(value.endedAt, `${path}.endedAt`);
+  if (!END_REASONS.includes(value.endReason)) invalid(`${path}.endReason`);
+  if (value.topMidi !== null) midi(value.topMidi, `${path}.topMidi`);
+  if (value.kind === 'scale') {
+    if (!PATTERNS[value.pattern] || !Object.hasOwn(PATTERNS, value.pattern)) invalid(`${path}.pattern`);
+    if (!Array.isArray(value.rounds) || value.rounds.length > MAX_ROUNDS) invalid(`${path}.rounds`);
+    value.rounds.forEach((round, i) => {
+      const at = `${path}.rounds[${i}]`;
+      object(round, at);
+      exactKeys(round, ['top', 'hits', 'total', 'passed'], at);
+      midi(round.top, `${at}.top`);
+      if (!Number.isInteger(round.total) || round.total < 1 || round.total > 15) invalid(`${at}.total`);
+      if (!Number.isInteger(round.hits) || round.hits < 0 || round.hits > round.total) invalid(`${at}.hits`);
+      if (typeof round.passed !== 'boolean') invalid(`${at}.passed`);
+    });
+  } else {
+    midi(value.goalMidi, `${path}.goalMidi`);
+    if (!Array.isArray(value.steps) || value.steps.length > MAX_STEPS) invalid(`${path}.steps`);
+    value.steps.forEach((step, i) => {
+      const at = `${path}.steps[${i}]`;
+      object(step, at);
+      exactKeys(step, ['midi', 'passed', 'spread'], at);
+      midi(step.midi, `${at}.midi`);
+      if (typeof step.passed !== 'boolean') invalid(`${at}.passed`);
+      if (step.spread !== null && (!Number.isInteger(step.spread) || step.spread < 0 || step.spread > 1200)) invalid(`${at}.spread`);
+    });
+  }
+}
+
+/** Whether a practice counts as one (a week's day, the survey's count): at least one note hit, as old lessons needed one. */
+export function drillCounts(drill) {
+  return drill.kind === 'ladder' ? drill.steps.some(step => step.passed) : drill.rounds.some(round => round.hits > 0);
+}
+
+/** Whether the singer said it hurt today, in a practice or in an old humming lesson: no more singing today. */
+export function painToday(state, today) {
+  return (state.drills ?? []).some(drill => drill.day === today && drill.endReason === 'pain')
+    || (state.sessions ?? []).some(session => session.day === today && session.stopReason === 'pain');
+}
+
+/**
+ * What to say about the comfortable top after a practice reached `topMidi`: set it (none yet), raise it (higher than
+ * saved), or only tell that today went lower (never lowered by itself). Nothing outside the range a voice can hold.
+ */
+export function topSuggestion(voice, topMidi) {
+  if (!Number.isInteger(topMidi) || topMidi < RANGE_BOUNDS.min || topMidi > RANGE_BOUNDS.max) return null;
+  if (!Number.isInteger(voice?.comfortableHighMidi)) return { kind: 'set', midi: topMidi };
+  if (topMidi > voice.comfortableHighMidi) return { kind: 'raise', midi: topMidi };
+  if (topMidi < voice.comfortableHighMidi) return { kind: 'lower', midi: topMidi };
+  return null;
 }

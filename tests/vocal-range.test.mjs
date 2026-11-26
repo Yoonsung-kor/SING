@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { comfortableHigh, octaveChoice, candidateShift, gapZone, pickRecommendations } from '../src/vocal-range.js';
+import { comfortableHigh, octaveChoice, candidateShift, gapZone, pickRecommendations, validateVoice } from '../src/vocal-range.js';
 
 test('comfortable high is the highest sung top note among found songs, clamped', () => {
   assert.equal(comfortableHigh([{ highestMidi: 71, keyOffset: 0, octaveShift: 0 }, { highestMidi: 72, keyOffset: -2, octaveShift: 0 }, { highestMidi: null, keyOffset: 0, octaveShift: 0 }]), 71);
@@ -34,4 +34,10 @@ test('picking keeps intent matches first, then unchecked songs, and flags fallba
   const fb = pickRecommendations([v('hard', 76), v('unknown', null)], { voice, intent: 'challenge' });
   assert.deepEqual([titles(fb), fb.fallback], [['unknown'], true]);
   assert.equal(pickRecommendations(items, { voice: null, intent: 'challenge' }).items.length, 3);
+});
+
+test('a voice measured by the scale climb is kept as such; an unknown method is refused', () => {
+  const voice = { comfortableHighMidi: 69, voiceType: 'male', method: 'scale', updatedAt: '2026-11-27T10:00:00.000Z', basis: [] };
+  assert.doesNotThrow(() => validateVoice(voice));
+  assert.throws(() => validateVoice({ ...voice, method: 'x' }), /method/);
 });

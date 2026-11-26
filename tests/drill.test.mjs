@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { DRILL, PATTERNS, scaleStartTop, roundTargets, roundFits, judgeRound, startClimb, nextClimb, endClimb, climbTop } from '../src/drill.js';
+import { DRILL, PATTERNS, scaleStartTop, roundTargets, roundFits, judgeRound, startClimb, nextClimb, endClimb, climbTop, scaleRecord, validateDrill, drillCounts, painToday, topSuggestion } from '../src/drill.js';
 import { sing } from './helpers/frames.mjs';
 
 test('the tunables and patterns are the spec\'s values', () => {
@@ -102,4 +102,52 @@ test('the climb ends at twelve rounds, at the piano\'s top, or when asked; an en
   const hard = endClimb(startClimb(66, 'five'), 'hard');
   assert.deepEqual([hard.status, hard.endReason, climbTop(hard)], ['ended', 'hard', null]);
   assert.equal(endClimb(hard, 'pain').endReason, 'hard');
+});
+
+const META = { id: 'd1', startedAt: '2026-11-27T10:00:00.000Z', endedAt: '2026-11-27T10:03:00.000Z', day: '2026-11-27' };
+
+test('a scale record keeps numbers only and passes its own check', () => {
+  let c = nextClimb(startClimb(66, 'five'), { hits: 9, total: 9, passed: true });
+  c = endClimb(c, 'hard');
+  const r = scaleRecord(c, META);
+  assert.deepEqual(Object.keys(r).sort(), ['day', 'endReason', 'endedAt', 'id', 'kind', 'pattern', 'rounds', 'startedAt', 'topMidi']);
+  assert.deepEqual([r.kind, r.topMidi, r.endReason, r.pattern, r.rounds.length], ['scale', 66, 'hard', 'five', 1]);
+  assert.doesNotThrow(() => validateDrill(r, 'drills[0]'));
+  assert.throws(() => validateDrill({ ...r, audio: 'x' }, 'drills[0]'), /Invalid backup/);
+  assert.throws(() => validateDrill({ ...r, rounds: [{ top: 66, hits: 10, total: 9, passed: true }] }, 'd'), /Invalid backup/);
+  assert.throws(() => validateDrill({ ...r, endReason: 'bored' }, 'd'), /Invalid backup/);
+  assert.throws(() => validateDrill({ ...r, pattern: 'six' }, 'd'), /Invalid backup/);
+  assert.throws(() => validateDrill({ ...r, day: '2026-13-01' }, 'd'), /Invalid backup/);
+  assert.throws(() => validateDrill({ ...r, topMidi: 66.5 }, 'd'), /Invalid backup/);
+  assert.throws(() => validateDrill({ ...r, rounds: Array.from({ length: 21 }, () => r.rounds[0]) }, 'd'), /Invalid backup/);
+});
+
+test('a ladder record has its own shape and the same check', () => {
+  const ladder = { id: 'd2', kind: 'ladder', day: '2026-11-27', startedAt: META.startedAt, endedAt: META.endedAt, endReason: 'done', goalMidi: 71, steps: [{ midi: 67, passed: true, spread: 12 }, { midi: 68, passed: false, spread: null }], topMidi: 67 };
+  assert.doesNotThrow(() => validateDrill(ladder, 'drills[1]'));
+  assert.throws(() => validateDrill({ ...ladder, pattern: 'five' }, 'd'), /Invalid backup/);
+  assert.throws(() => validateDrill({ ...ladder, steps: [{ midi: 67, passed: 'yes', spread: null }] }, 'd'), /Invalid backup/);
+  assert.throws(() => validateDrill({ ...ladder, steps: Array.from({ length: 13 }, () => ladder.steps[0]) }, 'd'), /Invalid backup/);
+});
+
+test('only a practice with a note hit counts; pain today is found in drills and old sessions', () => {
+  const base = { id: 'd', kind: 'scale', day: '2026-11-27', startedAt: META.startedAt, endedAt: META.endedAt, endReason: 'hard', pattern: 'five', topMidi: null };
+  assert.equal(drillCounts({ ...base, rounds: [{ top: 66, hits: 0, total: 9, passed: false }] }), false);
+  assert.equal(drillCounts({ ...base, rounds: [{ top: 66, hits: 3, total: 9, passed: false }] }), true);
+  assert.equal(drillCounts({ id: 'l', kind: 'ladder', steps: [{ midi: 67, passed: false, spread: null }] }), false);
+  assert.equal(drillCounts({ id: 'l', kind: 'ladder', steps: [{ midi: 67, passed: true, spread: 8 }] }), true);
+  const hurt = { ...base, rounds: [], endReason: 'pain' };
+  assert.equal(painToday({ drills: [hurt], sessions: [] }, '2026-11-27'), true);
+  assert.equal(painToday({ drills: [hurt], sessions: [] }, '2026-11-28'), false);
+  assert.equal(painToday({ drills: [], sessions: [{ day: '2026-11-27', stopReason: 'pain' }] }, '2026-11-27'), true);
+  assert.equal(painToday({ sessions: [] }, '2026-11-27'), false, 'a state from before drills');
+});
+
+test('the top suggestion sets, raises, or only tells a lower day', () => {
+  assert.deepEqual(topSuggestion(null, 69), { kind: 'set', midi: 69 });
+  assert.deepEqual(topSuggestion({ comfortableHighMidi: 67 }, 69), { kind: 'raise', midi: 69 });
+  assert.deepEqual(topSuggestion({ comfortableHighMidi: 69 }, 67), { kind: 'lower', midi: 67 });
+  assert.equal(topSuggestion({ comfortableHighMidi: 69 }, 69), null);
+  assert.equal(topSuggestion({ comfortableHighMidi: 69 }, null), null);
+  assert.equal(topSuggestion(null, 50), null, 'below the range a voice can hold');
 });

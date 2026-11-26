@@ -24,7 +24,7 @@ const backup = { version: 1, state, recordings: [] };
 test('default state is fresh and has stable versioned shape', () => {
   const a = defaultState();
   const b = defaultState();
-  assert.deepEqual(a, { version: 1, sessions: [], draft: null, activities: [], songs: [], playlists: [], settings: { keepAudio: false, aiConsentAt: null, aiConsentVersion: null, voice: null, voiceOnboardingDismissedAt: null } });
+  assert.deepEqual(a, { version: 1, sessions: [], draft: null, activities: [], drills: [], songs: [], playlists: [], settings: { keepAudio: false, aiConsentAt: null, aiConsentVersion: null, voice: null, voiceOnboardingDismissedAt: null } });
   a.sessions.push(session);
   assert.equal(b.sessions.length, 0);
 });
@@ -234,4 +234,17 @@ test('backups keep the visit days and the reminders, and old backups without the
   assert.doesNotThrow(() => parseBackup(withSettings({ openDays: many.slice(1) })));
   assert.throws(() => parseBackup(withSettings({ lastBackupAt: 'yesterday' })), /lastBackupAt/);
   assert.throws(() => parseBackup(withSettings({ feedbackAt: 42 })), /feedbackAt/);
+});
+
+test('a state or backup without drills loads with none; drills round-trip through a backup', async () => {
+  const { scaleRecord, startClimb, nextClimb, endClimb } = await import('../src/drill.js');
+  const old = defaultState();
+  delete old.drills;
+  assert.deepEqual(parseBackup(JSON.stringify({ version: 1, state: old, recordings: [] })).state.drills, []);
+  const record = scaleRecord(endClimb(nextClimb(startClimb(66, 'five'), { hits: 9, total: 9, passed: true }), 'hard'), { id: 'd1', startedAt: '2026-11-27T10:00:00.000Z', endedAt: '2026-11-27T10:03:00.000Z', day: '2026-11-27' });
+  const backup = drills => JSON.stringify({ version: 1, state: { ...defaultState(), drills }, recordings: [] });
+  assert.deepEqual(parseBackup(backup([record])).state.drills, [record]);
+  assert.throws(() => parseBackup(backup([record, record])), /duplicate id/);
+  assert.throws(() => parseBackup(backup([{ ...record, audio: 'x' }])), /Invalid backup: drills\[0\]/);
+  assert.deepEqual(defaultState().drills, []);
 });
