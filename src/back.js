@@ -6,7 +6,7 @@ const HOME = 'home';
 // Each screen's own back button (views): keep these in step with the screens.
 const ACTIONS = {
   home: null, invite: null, 'open-outside': null,
-  explore: 'pause', practice: 'pause',
+  drill: 'drill-leave', 'drill-result': 'practice-home',
   detail: 'history',
   playlist: 'songs', 'all-songs': 'songs',
   'song-pick': 'song-back', 'song-form': 'song-back',

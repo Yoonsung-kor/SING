@@ -6,7 +6,8 @@ test('the back button does what each screen\'s own back button does', () => {
   const table = {
     home: null, invite: null, 'open-outside': null,
     songs: 'home', learn: 'home', history: 'home', check: 'home', intro: 'home', result: 'home', done: 'home', rest: 'home',
-    explore: 'pause', practice: 'pause',
+    explore: 'home', practice: 'home',
+    'practice-home': 'home', drill: 'drill-leave', 'drill-result': 'practice-home',
     detail: 'history',
     playlist: 'songs', 'all-songs': 'songs', 'playlist-form': 'songs',
     'song-pick': 'song-back', 'song-form': 'song-back', 'song-detail': 'song-back',

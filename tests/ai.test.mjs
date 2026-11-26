@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { fetchRecommendations, fetchSongRange, fetchPracticeFeedback, fetchSpotWords } from '../scripts/ai.mjs';
+import { fetchRecommendations, fetchSongRange, fetchSpotWords } from '../scripts/ai.mjs';
 
 const request = { playlistName: '도전하기', songs: [], exclude: [], rejected: [] };
 const reply = (status, body) => async () => ({ ok: status < 300, status, json: async () => body });
@@ -92,17 +92,3 @@ test('spot words are asked without web search, with every id to answer and the r
   assert.ok(seen[0].input.includes('"id":"s1"'));
 });
 
-test('humming feedback asks without web search, with its schema and the rules in Korean', async () => {
-  const seen = [];
-  const fetchImpl = async (url, init) => { seen.push(JSON.parse(init.body)); return ok('{"good":[],"improve":[],"practice":[]}')(); };
-  await fetchPracticeFeedback({ kind: 'humming', attempts: [] }, { apiKey: 'k', model: 'm', fetchImpl });
-  assert.equal(seen[0].tools, undefined);
-  assert.equal(seen[0].text.format.name, 'practice_feedback_humming');
-  assert.equal(seen[0].text.format.schema.properties.good.items.type, 'string');
-  assert.match(seen[0].instructions, /지어내지/);
-  assert.match(seen[0].instructions, /쉬어/);
-  assert.match(seen[0].instructions, /쉬운 말/);
-  assert.match(seen[0].instructions, /improve\(아쉬운 점\) 0~2개/);
-  assert.match(seen[0].instructions, /50/);
-  assert.doesNotMatch(seen[0].instructions, /lineId|issues/);
-});

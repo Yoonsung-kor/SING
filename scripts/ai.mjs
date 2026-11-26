@@ -114,28 +114,6 @@ export function fetchSongRange({ title, artist }, { apiKey, model, fetchImpl = f
   return requestJson({ apiKey, model, fetchImpl, timeoutMs, instructions: SONG_RANGE_INSTRUCTIONS, input: JSON.stringify({ title, artist }), schemaName: 'song_range', schema: SONG_RANGE_SCHEMA });
 }
 
-// Humming feedback: the app measured everything; the model only explains those numbers (no web search).
-const LINK_SCHEMA = { anyOf: [{ type: 'string', enum: ['practice', 'learn'] }, { type: 'null' }] };
-const PRACTICE_ITEM = { type: 'object', additionalProperties: false, required: ['text', 'link'], properties: { text: { type: 'string' }, link: LINK_SCHEMA } };
-const feedbackSchema = point => ({
-  type: 'object', additionalProperties: false, required: ['good', 'improve', 'practice'],
-  properties: { good: { type: 'array', items: point }, improve: { type: 'array', items: point }, practice: { type: 'array', items: PRACTICE_ITEM } },
-});
-const FEEDBACK_RULES = `너는 친절한 보컬 코치다. 앱이 잰 숫자만 근거로 한국어로 피드백한다. 숫자에 없는 내용은 지어내지 않는다.
-- good(잘한 점) 1~2개, improve(아쉬운 점) 0~2개, practice(추천 연습) 1~2개. 항목마다 80자 이내.
-- improve는 아래 기준에 걸리는 문제가 있을 때만 쓴다. 걸리는 게 없으면 빈 목록으로 두고, 작은 수치를 문제로 부풀리지 않는다.
-- 실력을 평가하거나 깎아내리는 말은 쓰지 않는다. 성장에 초점을 두고 부드럽게 말한다. 의학적 진단은 하지 않는다.
-- 음 이름은 받은 그대로 쓴다(예: 2옥 라). 센트·비율 같은 숫자나 voiced, wobble 같은 측정 이름은 그대로 쓰지 않고 쉬운 말로 바꾼다(예: '조금 낮았어요', '음이 살짝 흔들렸어요', '중간에 숨이 끊겼어요').
-- practice.link: 허밍 연습이 도움이 되면 'practice', 읽을거리가 도움이 되면 'learn', 아니면 null.
-- 통증(pain)이 있었거나 stoppedForPain이 true면 improve 첫 항목은 무리하지 말고 쉬어 가자는 말이다.`;
-const HUMMING_INSTRUCTIONS = `${FEEDBACK_RULES}
-입력은 허밍 연습 한 번이다. attempts: target(목표음), sung(낸 음), centsOff(목표음과의 차이, 센트), comfort(comfortable 편함 / effort 힘듦 / unsure 모름 / pain 불편), reason(측정 결과). comfortableNotes는 편하게 확인한 음, todayHigh는 오늘 가장 높게 편했던 음, previousHigh는 지난번, comfortableHigh는 내 편한 최고음이다.
-기준: centsOff 절댓값이 50 이하면 목표음을 맞춘 것이다. improve는 50을 넘은 시도, comfort가 effort나 pain인 시도, reason이 stable이 아닌 시도가 있을 때만 쓴다.`;
-
-export function fetchPracticeFeedback(payload, { apiKey, model, fetchImpl = fetch, timeoutMs = TIMEOUT_MS }) {
-  return requestJson({ apiKey, model, fetchImpl, timeoutMs, webSearch: false, instructions: HUMMING_INSTRUCTIONS, input: JSON.stringify(payload), schemaName: 'practice_feedback_humming', schema: feedbackSchema({ type: 'string' }) });
-}
-
 // The report's spots: the app found them and has its own sentence for each; the model only rephrases (no web search).
 const SPOT_SCHEMA = {
   type: 'object', additionalProperties: false, required: ['items'],

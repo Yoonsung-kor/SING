@@ -1,6 +1,5 @@
 // Server-side services behind the API: the AI finds, this code checks. Each piece can be swapped in tests.
-import { fetchRecommendations, fetchSongRange, fetchPracticeFeedback, fetchSpotWords } from './ai.mjs';
-import { cleanFeedback } from '../src/practice-feedback.js';
+import { fetchRecommendations, fetchSongRange, fetchSpotWords } from './ai.mjs';
 import { cleanSpotWords } from '../src/spot-words.js';
 import { verifyHighest, fetchPageText } from './verify-source.mjs';
 import { toCandidates } from '../src/recommend.js';
@@ -66,8 +65,7 @@ export function createServices({ apiKey, model, fetchImpl = fetch, getPage = fet
   /** Practice feedback from measured numbers: the AI words what the app found, it does not find anything. */
   async function practiceFeedback(payload) {
     // A sung song's spots: every spot gets a sentence, the AI's where it holds up and the app's own otherwise.
-    if (payload.kind === 'spots') return { words: cleanSpotWords(await fetchSpotWords(payload, { apiKey, model, fetchImpl }), payload) };
-    return cleanFeedback(await fetchPracticeFeedback(payload, { apiKey, model, fetchImpl }));
+    return { words: cleanSpotWords(await fetchSpotWords(payload, { apiKey, model, fetchImpl }), payload) };
   }
 
   return { lookupRange: aiOn ? lookupRange : null, recommend: aiOn ? recommend : null, practiceFeedback: aiOn ? practiceFeedback : null, searchSongs: search };

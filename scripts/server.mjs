@@ -144,11 +144,11 @@ async function handleVideos(req, res, findVideos) {
 
 /** access: scripts/access.mjs (invite code, pace, daily caps), or null for no checks. config.feedbackUrl: the survey link. */
 export function createHandler({ root, recommend, lookupRange = null, searchSongs = null, findSections = null, searchLyrics = null, findVideos = null, practiceFeedback = null, access = null, config = {} }) {
-  // The report's spots come back as { words }; humming feedback as { feedback }.
+  // The report's spots come back as { words }.
   const practiceRun = practiceFeedback && (async body => {
     const result = await practiceFeedback(body);
     if (!result) return null;
-    return body.kind === 'spots' ? { words: result.words } : { feedback: result };
+    return { words: result.words };
   });
   // An empty list is a real answer ("no song fits"); only a missing result counts as an upstream failure.
   const recommendRun = recommend && (async body => {

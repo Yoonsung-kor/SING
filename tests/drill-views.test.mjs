@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { practiceHomeView, drillView, drillResultView, drillHistoryItem } from '../src/drill-views.js';
+import { practiceHomeView, drillView, drillResultView, drillHistoryItem, roundLine } from '../src/drill-views.js';
 import { renderView } from '../src/views.js';
 import { defaultState } from '../src/storage.js';
 
@@ -95,4 +95,19 @@ test('the three pages are reachable through renderView', () => {
   assert.ok(renderView({ ...v, page: 'practice-home' }).includes('data-action="drill-scale"'));
   assert.ok(renderView({ ...v, page: 'drill' }).includes('id="drill-stage"'));
   assert.ok(renderView({ ...v, page: 'drill-result' }).includes('편하게 지나간 가장 높은 음'));
+});
+
+test('the line under a judged round: next step up, one more try, or that the voice was not heard', () => {
+  const running = { status: 'running', pattern: 'five' };
+  assert.equal(roundLine({ hits: 8, total: 9, passed: true }, running, true), '9음 중 8음 맞았어요 · 다음은 반음 위');
+  assert.equal(roundLine({ hits: 5, total: 9, passed: false }, running, true), '9음 중 5음 · 7음이 필요해요. 한 번 더 해 볼게요.');
+  assert.equal(roundLine({ hits: 5, total: 15, passed: false }, { status: 'running', pattern: 'octave' }, true), '15음 중 5음 · 12음이 필요해요. 한 번 더 해 볼게요.');
+  assert.equal(roundLine({ hits: 9, total: 9, passed: true }, { status: 'ended', pattern: 'five' }, true), '9음 중 9음 맞았어요');
+  assert.equal(roundLine({ hits: 0, total: 9, passed: false }, running, false), '소리가 잘 안 들렸어요. 평소 크기로 따라 불러 주세요.');
+});
+
+test('in the demo the practice home says it still uses the microphone and keeps nothing', () => {
+  const html = practiceHomeView({ state: stateWith(), today: TODAY, drillPattern: 'five', drillVoiceType: null, demo: true });
+  assert.ok(html.includes('체험 모드에서도 연습은 마이크를 써요. 기록은 남지 않아요.'));
+  assert.ok(!home().includes('체험 모드'));
 });

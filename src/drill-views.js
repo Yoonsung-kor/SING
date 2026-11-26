@@ -25,11 +25,12 @@ export function practiceHomeView(v) {
   const voiceKnown = Number.isInteger(v.state.settings?.voice?.comfortableHighMidi) || Boolean(v.drillVoiceType);
   const pattern = PATTERNS[v.drillPattern] ? v.drillPattern : 'five';
   const error = v.error ? `<div class="error-box" role="alert">${e(v.error)}</div>` : '';
+  const demo = v.demo ? '<p class="subtle">체험 모드에서도 연습은 마이크를 써요. 기록은 남지 않아요.</p>' : '';
   let action;
   if (painToday(v.state, today)) action = '<p class="hint">오늘은 불편하다고 알려 주셨어요. 목소리를 쉬어 가요.</p>';
   else if (!voiceKnown) action = `<p class="drill-ask">먼저 목소리 높이를 골라 주세요.</p><div class="action-row">${button('낮은 목소리', 'drill-voice', { id: 'male', cls: 'secondary' })}${button('높은 목소리', 'drill-voice', { id: 'female', cls: 'secondary' })}</div>`;
   else action = `<div class="drill-patterns" role="group" aria-label="음계 길이">${Object.keys(PATTERNS).map(name => button(PATTERN_NAMES[name], 'drill-pattern', { id: name, cls: `secondary small${name === pattern ? ' on' : ''}`, pressed: name === pattern })).join('')}</div>${button('시작', 'drill-scale')}`;
-  return `<div class="narrow">${back('오늘의 연습', 'home')}<div class="lesson-header"><h1>오늘의 음정 연습</h1><p>피아노를 듣고 따라 부르면, 내 음이 바로 그려져요.</p></div>${error}<section class="surface drill-card"><h2>음계 오르내리기</h2><p>도레미파솔파미레도를 따라 하며 반음씩 올라가요. 어디까지 편한지 알 수 있어요.</p>${action}</section></div>`;
+  return `<div class="narrow">${back('오늘의 연습', 'home')}<div class="lesson-header"><h1>오늘의 음정 연습</h1><p>피아노를 듣고 따라 부르면, 내 음이 바로 그려져요.</p></div>${error}${demo}<section class="surface drill-card"><h2>음계 오르내리기</h2><p>도레미파솔파미레도를 따라 하며 반음씩 올라가요. 어디까지 편한지 알 수 있어요.</p>${action}</section></div>`;
 }
 
 /** The drill page: the runner draws the round in #drill-stage; the buttons stay. */
@@ -63,4 +64,13 @@ export function drillHistoryItem(drill) {
   const passed = drill.rounds.filter(round => round.passed).length;
   const line = Number.isInteger(drill.topMidi) ? `${e(koreanNote(drill.topMidi))}까지 · 통과 ${passed}판` : '통과한 판 없음';
   return `<article class="record-item"><div class="record-head"><div><h2>${e(dayText(drill.day))} · 음계 오르내리기</h2><p>${line} · ${e(endWords(drill.endReason, drill.pattern))}</p></div><span class="badge">음정</span></div></article>`;
+}
+
+/** The line under a judged round: the next step up, one more try, or that the voice was not heard. */
+export function roundLine(judged, climb, voiced) {
+  if (!voiced) return '소리가 잘 안 들렸어요. 평소 크기로 따라 불러 주세요.';
+  const score = `${judged.total}음 중 ${judged.hits}음`;
+  if (climb.status !== 'running') return `${score} 맞았어요`;
+  if (judged.passed) return `${score} 맞았어요 · 다음은 반음 위`;
+  return `${score} · ${PATTERNS[climb.pattern]?.pass ?? PATTERNS.five.pass}음이 필요해요. 한 번 더 해 볼게요.`;
 }

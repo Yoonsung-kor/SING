@@ -1,14 +1,16 @@
-import { hummingPayload, songFrames, cleanFeedback } from './practice-feedback.js';
+import { songFrames } from './practice-feedback.js';
 import { createSingAlong } from './sing-along.js';
 import { findSpots } from './hard-spots.js';
 import { spotsPayload, defaultSentence, cleanSpotWords } from './spot-words.js';
 import { fileProblem, decodeToMono } from './karaoke-file.js';
 import { runAnalysis } from './analysis-client.js';
 import { createKaraokeRecorder } from './karaoke-recorder.js';
-import { createLesson, recordAttempt, nextTarget, finishLesson, summarizeLesson, recommendedNote, localDay, addActivity, needsDailyCheck } from './lesson.js';
+import { localDay, addActivity, retireDraft } from './lesson.js';
+import { DRILL, PATTERNS, scaleStartTop, roundTargets, judgeRound, startClimb, nextClimb, endClimb, scaleRecord, drillCounts, painToday, topSuggestion } from './drill.js';
+import { createDrillRunner } from './drill-runner.js';
+import { roundLine } from './drill-views.js';
 import { defaultState, openStore } from './storage.js';
 import { AudioEngine, microphoneError } from './audio.js';
-import { noteName, frequencyToMidi } from './pitch.js';
 import { renderView, pageNotice } from './views.js';
 import { songDetailParts } from './song-views.js';
 import { defaultSongUi, currentVideoId, firstLyricLine, karaokeGraphTime } from './song-media-views.js';
@@ -21,7 +23,7 @@ import { playlistHomeResults } from './playlist-views.js';
 import { hasCurrentConsent, withConsent, withoutConsent } from './consent.js';
 import { shouldShowOnboarding, startOnboarding, addPick, applyLookup, setVoiceType, setPickKey, toggleOctave, removePick, onboardingResult, commitOnboarding, commitManual, dismissOnboarding, emptySearch, markSlow, startPicker, commitPicks } from './onboarding.js';
 import { searchResultsHtml, voicePicksHtml, pickActionsHtml } from './onboarding-views.js';
-import { RANGE_BOUNDS, candidateShift } from './vocal-range.js';
+import { RANGE_BOUNDS, candidateShift, validateVoice } from './vocal-range.js';
 import { createApi, inviteFromHash, inviteFromInput } from './api.js';
 import { createBackTrap } from './back.js';
 import { inAppBrowser, externalUrl, platform, isStandalone } from './environment.js';
@@ -80,10 +82,16 @@ let state = defaultState();
 let liveState = null;
 let liveStorageError = '';
 let page = 'home';
+// The old humming lesson opened from the records.
 let session = null;
-let pending = null;
-let playUrl = null;
 let savedPlayUrl = null;
+// The pitch practice: its runner while it runs, the climb, when it started, the pattern and voice chosen, the result.
+let drillRunner = null;
+let drillClimb = null;
+let drillStartedAt = null;
+let drillPattern = 'five';
+let drillVoiceType = null;
+let drillResult = null;
 let busy = false;
 let demo = false;
 let error = '';
@@ -100,11 +108,8 @@ let playlistError = '';
 let recLoading = null;
 let recError = null;
 let consentReturn = 'playlist';
-// The lesson whose feedback is being made, and the lesson whose last request failed ({ id, error: 'off' | 'failed' }).
 // The past column opened from 알아두기's list (null: today's).
 let learnColumnId = null;
-let feedbackFor = null;
-let feedbackFailed = null;
 // Bumped by each sing-along take, so an answer for an older take is dropped.
 let singRequest = 0;
 // A report whose words wait for consent ("AI로 설명 다듬기"): kept through the consent screen, then shown again.
@@ -159,11 +164,17 @@ function toast(message) {
 }
 
 function render(focus = false) {
+  // A drill in progress owns its stage (src/drill-runner.js): only the page notice may change meanwhile.
+  if (page === 'drill' && drillRunner?.running && document.querySelector('#drill-stage')) {
+    const notice = document.querySelector('#page-notice');
+    if (notice) notice.innerHTML = pageNotice({ storageError, serverWaking });
+    return;
+  }
   // Home shows one reminder (survey, home screen, backup), never in the demo.
   const nudge = initialized && !demo && page === 'home'
     ? nextNudge(state, { today: localDay(), now: Date.now(), standalone: isStandalone({ matchMedia: query => window.matchMedia(query), standalone: navigator.standalone }), hasFeedbackUrl: Boolean(appConfig.feedbackUrl) })
     : null;
-  const v = { page, state, session, pending, playUrl, busy, demo, error, storageError, songQuery, songDraft, songError, selectedSongId, selectedPlaylistId, playlistDraft, playlistError, recLoading, recError, onboarding, loading: !initialized && !demo, songUi: { ...songUi, consent: hasCurrentConsent(state.settings), comfortHigh: state.settings.voice?.comfortableHighMidi ?? null, karaokeAudio: Boolean(karaokeTake?.samples), recordInApp: RECORD_IN_APP }, lyricsLines: songLyrics.get(selectedSongId) ?? null, feedbackBusy: Boolean(session) && feedbackFor === session.id, feedbackError: feedbackFailed && feedbackFailed.id === session?.id ? feedbackFailed.error : false, learnColumnId, serverWaking, inviteError, outsideUrl, nudge, feedbackUrl: appConfig.feedbackUrl, installHelp };
+  const v = { page, state, session, busy, demo, error, storageError, songQuery, songDraft, songError, selectedSongId, selectedPlaylistId, playlistDraft, playlistError, recLoading, recError, onboarding, loading: !initialized && !demo, songUi: { ...songUi, consent: hasCurrentConsent(state.settings), comfortHigh: state.settings.voice?.comfortableHighMidi ?? null, karaokeAudio: Boolean(karaokeTake?.samples), recordInApp: RECORD_IN_APP }, lyricsLines: songLyrics.get(selectedSongId) ?? null, learnColumnId, today: localDay(), drillPattern, drillVoiceType, drillResult, serverWaking, inviteError, outsideUrl, nudge, feedbackUrl: appConfig.feedbackUrl, installHelp };
   // While a song's player is mounted, only the parts around it are redrawn: moving an iframe would reload the video.
   if (!focus && page === 'song-detail' && playerFor === selectedSongId && document.querySelector('#song-player-slot')) {
     const parts = songDetailParts(v);
@@ -187,25 +198,23 @@ function render(focus = false) {
 
 function releasePlayback() {
   document.querySelectorAll('audio').forEach(player => player.pause());
-  if (playUrl) URL.revokeObjectURL(playUrl);
   if (savedPlayUrl) URL.revokeObjectURL(savedPlayUrl);
-  playUrl = savedPlayUrl = null;
+  savedPlayUrl = null;
 }
 
 function cancelCapture() {
   operation++;
   audio.cancel();
   releasePlayback();
-  pending = null;
   busy = false;
 }
 
 function navigate(target) {
+  if (page === 'drill' && target !== 'drill' && drillRunner) finishDrill('left');
   rangeToken++;
   if (!isPickerPage(target)) leaveOnboarding();
   cancelCapture();
   stopSongPlayer();
-  feedbackFailed = null;
   error = '';
   page = target;
   if (target === 'song-detail') songUi = { ...defaultSongUi(), lyricsStyle, ...(reportBeforeConsent?.songId === selectedSongId ? { [reportBeforeConsent.key]: reportBeforeConsent.report } : {}) };
@@ -1084,10 +1093,6 @@ async function persist(next = state) {
   }
 }
 
-async function saveDraft() {
-  return persist({ ...state, draft: session });
-}
-
 async function initialize() {
   wakeServer();
   try {
@@ -1098,6 +1103,7 @@ async function initialize() {
     if (demo) { liveState = loadedState; liveStorageError = ''; }
     else { state = loadedState; storageError = ''; }
     initialized = true;
+    if (!demo) { const retired = retireDraft(state); if (retired !== state) await persist(retired); }
     // The days the app was opened (the last 60) decide when to ask for feedback.
     const today = localDay();
     const days = state.settings.openDays ?? [];
@@ -1180,165 +1186,83 @@ async function submitInvite(form) {
   render();
 }
 
-async function resumeOrCreate() {
-  if (busy) return;
-  busy = 'saving'; render();
-  if (state.draft?.day === localDay()) {
-    session = state.draft;
-    navigate(session.status === 'finished' ? 'result' : 'explore');
-    return;
-  }
-  if (state.draft) {
-    const interrupted = finishLesson(state.draft, 'interrupted');
-    state = { ...state, sessions: [...state.sessions.filter(s => s.id !== interrupted.id), interrupted], draft: null };
-  }
-  const previous = state.sessions.filter(s => s.completedAt).at(-1);
-  session = createLesson(new Date(), previous ? recommendedNote(previous) : null);
-  await saveDraft();
-  navigate('intro');
-}
+const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+// How long a judged round stays on screen before the next one.
+const ROUND_PAUSE_MS = 1800;
 
-async function finish(reason = 'user') {
-  cancelCapture();
-  busy = 'saving';
-  session = finishLesson(session, reason);
-  // A pain response in follow-up practice must also disable any further vocal exercise.
-  if (reason === 'pain') session = { ...session, stopReason: 'pain' };
-  await saveDraft();
-  navigate('result');
-}
-
-function updateProgress(amount, frame) {
-  const progress = document.querySelector('#record-progress');
-  const status = document.querySelector('#capture-status');
-  if (progress) { progress.hidden = false; progress.value = amount; }
-  if (status) {
-    const text = frame ? noteName(Math.round(frequencyToMidi(frame.frequency)))?.label : null;
-    status.textContent = amount === 0 && !text
-      ? '‘음—’ 소리를 기다리고 있어요'
-      : `${Math.max(1, Math.ceil(3 * (1 - amount)))}초 · 편한 소리로 ‘음—’${text ? ` · ${text}` : ''}`;
-  }
-}
-
-async function capture(practice = false) {
-  if (busy || pending || !session) return;
-  if (needsDailyCheck(session)) {
-    navigate('check');
-    toast('날짜가 바뀌었어요. 오늘의 목소리 상태부터 다시 확인해 주세요.');
-    return;
-  }
-  releasePlayback();
-  error = '';
-  const token = ++operation;
-  const target = practice ? recommendedNote(session) : session.targetMidi;
-  if (practice && target === null) { toast('반복해서 확인한 음이 아직 없어요.'); return; }
-  try {
-    if (target !== null && !demo) {
-      busy = 'tone'; render();
-      const played = await audio.tone(target);
-      if (!played || token !== operation) return;
-      await new Promise(resolve => setTimeout(resolve, 400));
-      if (token !== operation) return;
-    }
-    busy = 'recording'; render();
-    let captured;
-    if (demo) {
-      await new Promise(resolve => setTimeout(resolve, 650));
-      captured = { measurement: { reliable: true, midi: target ?? 57, cents: 3, frequency: 220, reason: 'stable' }, blob: null };
-    } else {
-      let lastFrame = null;
-      captured = await audio.record({ onPitch: frame => { lastFrame = frame; }, onProgress: value => { if (token === operation) updateProgress(value, lastFrame); } });
-    }
-    if (token !== operation) return;
-    if (!captured) { busy = false; render(); return; }
-    pending = captured;
-    if (captured.blob) playUrl = URL.createObjectURL(captured.blob);
-    busy = false;
-    render();
-    document.querySelector('.feedback-question')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
-  } catch (err) {
-    if (token !== operation) return;
-    busy = false;
+/** The scale climb: open the microphone, then round after round until it ends or the singer stops it. */
+async function startScale() {
+  if (busy || drillRunner) return;
+  const today = localDay();
+  const top = scaleStartTop(state.settings.voice, drillVoiceType);
+  if (top === null || painToday(state, today)) return render();
+  // A first round the piano cannot play moves inside its notes.
+  const lowestTop = DRILL.minMidi + Math.max(...PATTERNS[drillPattern].offsets);
+  drillClimb = startClimb(Math.max(lowestTop, Math.min(DRILL.maxMidi, top)), drillPattern);
+  drillStartedAt = new Date();
+  drillResult = null;
+  navigate('drill');
+  const runner = createDrillRunner({ stage: document.querySelector('#drill-stage') });
+  drillRunner = runner;
+  try { await runner.open(); }
+  catch (err) {
+    if (drillRunner !== runner) return;
+    runner.stop();
+    drillRunner = null;
+    drillClimb = null;
+    navigate('practice-home');
     error = microphoneError(err);
-    render();
+    return render();
   }
-}
-
-async function keepRecording(captured) {
-  if (!state.settings.keepAudio || !captured.blob || demo) return null;
-  const id = crypto.randomUUID();
-  try { await store.putRecording(id, captured.blob); return id; }
-  catch { toast('원음은 저장하지 못했어요. 음높이와 느낌은 계속 기록할게요.'); return null; }
-}
-
-async function respond(comfort, practice = false) {
-  if (!pending || busy) return;
-  busy = 'saving'; render();
-  const captured = pending;
-  const recordingId = await keepRecording(captured);
-  const measurement = { ...captured.measurement, recordingId };
-  if (practice) {
-    session = { ...session, practice: { midi: recommendedNote(session), measurement: captured.measurement, comfort, recordingId, completedAt: new Date().toISOString() } };
-    pending = null;
-    releasePlayback();
-    busy = false;
-    await saveDraft();
-    await saveSession();
-  } else {
-    session = recordAttempt(session, measurement, comfort);
-    pending = null;
-    releasePlayback();
-    busy = false;
-    await saveDraft();
-    navigate(session.status === 'finished' ? 'result' : 'explore');
+  while (drillRunner === runner && drillClimb.status === 'running') {
+    const targets = roundTargets(drillClimb.top, drillClimb.pattern);
+    const frames = await runner.runRound(targets);
+    if (!frames || drillRunner !== runner) return;
+    const judged = judgeRound(targets, frames, drillClimb.pattern);
+    drillClimb = nextClimb(drillClimb, judged);
+    runner.showRound(judged, roundLine(judged, drillClimb, frames.some(frame => frame.midi !== null)));
+    await wait(ROUND_PAUSE_MS);
   }
+  if (drillRunner === runner) finishDrill(drillClimb.endReason);
 }
 
-/** AI feedback on the lesson on screen: numbers only (no recordings); kept with the lesson. */
-/** Asks for practice feedback and checks the answer again here. Returns { feedback } or { error: 'off' | 'failed' }. */
-async function askFeedback(payload, check) {
-  try {
-    const response = await api.request('/api/practice-feedback', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
-    const body = await response.json().catch(() => ({}));
-    if (response.status === 503 && body.error === 'not-configured') return { error: 'off' };
-    const feedback = response.ok ? cleanFeedback(body.feedback, check) : null;
-    return feedback ? { feedback } : { error: 'failed' };
-  } catch { return { error: 'failed' }; }
+/**
+ * Ends the drill: the microphone goes, the climb is kept as numbers (when a round was judged, or when it hurt, so
+ * today stays a rest day), and the result shows unless the singer already went elsewhere.
+ */
+async function finishDrill(reason) {
+  const runner = drillRunner;
+  if (!runner || !drillClimb) return;
+  drillRunner = null;
+  runner.stop();
+  const climb = endClimb(drillClimb, reason);
+  drillClimb = null;
+  const record = scaleRecord(climb, { id: crypto.randomUUID(), startedAt: drillStartedAt.toISOString(), endedAt: new Date().toISOString(), day: localDay(drillStartedAt) });
+  const keep = record.rounds.length > 0 || record.endReason === 'pain';
+  if (keep) {
+    let next = { ...state, drills: [...(state.drills ?? []), record] };
+    if (drillCounts(record)) next = addActivity(next, 'practice', record.id);
+    await persist(next);
+  }
+  if (page !== 'drill') return;
+  if (!keep) return navigate('practice-home');
+  drillResult = { record, suggestion: topSuggestion(state.settings.voice, record.topMidi), suggestionDone: false };
+  navigate('drill-result');
 }
 
-async function requestHummingFeedback() {
-  if (!session) return;
-  if (feedbackFor) return toast('다른 기록의 피드백을 만들고 있어요. 잠시만 기다려 주세요.');
-  if (!hasCurrentConsent(state.settings)) { consentReturn = page === 'detail' ? 'detail' : 'result'; return navigate('ai-consent'); }
-  const lesson = session;
-  const earlier = state.sessions.filter(s => s.id !== lesson.id && s.status === 'finished' && s.startedAt < lesson.startedAt).sort((a, b) => a.startedAt.localeCompare(b.startedAt)).at(-1);
-  const payload = hummingPayload(lesson, { previousHighMidi: earlier ? summarizeLesson(earlier).highest ?? null : null, comfortableHighMidi: state.settings.voice?.comfortableHighMidi ?? null });
-  feedbackFor = lesson.id;
-  feedbackFailed = null;
+/** The result's question about the comfortable top: set or raise it only when asked, kept as measured by the scale. */
+async function answerTop(accept) {
+  if (!drillResult || drillResult.suggestionDone) return;
+  const { suggestion } = drillResult;
+  if (accept && suggestion && suggestion.kind !== 'lower') {
+    const old = state.settings.voice;
+    const voice = { ...(old ?? { basis: [] }), comfortableHighMidi: suggestion.midi, voiceType: old?.voiceType ?? drillVoiceType, method: 'scale', updatedAt: new Date().toISOString() };
+    try { validateVoice(voice); } catch { return toast('편한 최고음을 바꾸지 못했어요.'); }
+    if (!(await persist({ ...state, settings: { ...state.settings, voice } }))) return;
+    toast(old ? '편한 최고음을 바꿨어요.' : '편한 최고음을 정했어요.');
+  }
+  drillResult = { ...drillResult, suggestionDone: true };
   render();
-  const result = await askFeedback(payload, { kind: 'humming' });
-  feedbackFor = null;
-  if (!result.feedback) { feedbackFailed = { id: lesson.id, error: result.error }; return render(); }
-  const feedback = { ...result.feedback, createdAt: new Date().toISOString() };
-  // Kept with the lesson it was asked for, even if another one is open now: a saved lesson is updated by id;
-  // an unsaved one keeps it in its draft while it is still the lesson on screen.
-  const saved = state.sessions.some(s => s.id === lesson.id);
-  if (saved) await persist({ ...state, sessions: state.sessions.map(s => s.id === lesson.id ? { ...s, feedback } : s) });
-  if (session?.id === lesson.id) { session = { ...session, feedback }; if (!saved) await saveDraft(); }
-  render();
-}
-
-async function saveSession(destination = 'done') {
-  if (!session || busy) return;
-  busy = 'saving'; render();
-  const completed = { ...finishLesson(session), completedAt: new Date().toISOString() };
-  let next = { ...state, sessions: [...state.sessions.filter(s => s.id !== completed.id), completed], draft: null };
-  if (summarizeLesson(completed).notes.length) next = addActivity(next, 'practice', completed.id);
-  const saved = await persist(next);
-  busy = false;
-  session = completed;
-  if (saved) navigate(destination);
-  else { state = { ...state, draft: completed }; page = 'result'; render(); }
 }
 
 async function recordActivity(type) {
@@ -1830,41 +1754,21 @@ async function handle(action, id) {
   if (action === 'song-delete') return deleteSong(id);
   if (action === 'demo') return enterDemo();
   if (action === 'exit-demo') return exitDemo();
-  if (action === 'begin') { if (!initialized && !demo) return toast('저장소가 준비되지 않았어요. 체험 모드를 먼저 둘러볼 수 있어요.'); return navigate('check'); }
-  if (action === 'well') return resumeOrCreate();
+  if (action === 'begin') { if (!initialized && !demo) return toast('저장소가 준비되지 않았어요. 체험 모드를 먼저 둘러볼 수 있어요.'); return navigate((state.drills ?? []).some(d => d.day === localDay()) ? 'practice-home' : 'check'); }
+  if (action === 'well' || action === 'practice-home') return navigate('practice-home');
+  if (action === 'drill-pattern' && Object.hasOwn(PATTERNS, id)) { drillPattern = id; return render(); }
+  if (action === 'drill-voice' && ['male', 'female'].includes(id)) { drillVoiceType = id; return render(); }
+  if (action === 'drill-scale') return startScale();
+  if (action === 'drill-leave' && !drillRunner) return navigate('practice-home');
+  if (['drill-hard', 'drill-pain', 'drill-leave'].includes(action)) return finishDrill({ 'drill-hard': 'hard', 'drill-pain': 'pain', 'drill-leave': 'left' }[action]);
+  if (action === 'drill-high-yes' || action === 'drill-high-no') return answerTop(action === 'drill-high-yes');
   if (action === 'rest') return navigate('rest');
-  if (action === 'explore') return navigate('explore');
-  if (action === 'free-start') { session = { ...session, targetMidi: null, phase: 'start' }; await saveDraft(); return navigate('explore'); }
-  if (action === 'pause') { navigate('home'); return toast('완료한 시도까지 남겨뒀어요. 이어서 시작할 수 있어요.'); }
-  if (action === 'record') return capture(false);
-  if (action === 'record-practice') return capture(true);
-  if (['tone', 'preview-piano', 'tone-hum', 'preview-hum'].includes(action) && !busy) {
-    const token = ++operation;
-    const target = action.startsWith('preview') ? session?.targetMidi ?? 60 : page === 'practice' ? recommendedNote(session) : session.targetMidi;
-    const hum = action.endsWith('hum');
-    busy = hum ? 'hum' : 'tone'; render();
-    try { await (hum ? audio.tone(target, 2400, { voice: 'hum' }) : audio.tone(target)); }
-    finally { if (token === operation) { busy = false; render(); } }
-    return;
-  }
-  if (action === 'higher' && !busy) { busy = 'saving'; session = nextTarget(session); render(); await saveDraft(); return navigate(session.status === 'finished' ? 'result' : 'explore'); }
-  if (action === 'finish' && !busy) return finish();
-  if (action === 'pain') return finish('pain');
-  if (['comfortable', 'effort', 'unsure'].includes(action)) return respond(action);
-  if (action.startsWith('practice-')) return respond(action.slice(9), true);
-  if (action === 'practice') {
-    if (recommendedNote(session) === null || session.stopReason === 'pain') return;
-    return navigate('practice');
-  }
-  if (action === 'save-session') return saveSession();
-  if (action === 'save-and-learn') return saveSession('learn');
   if (action === 'learn-complete') return recordActivity('learn');
   if (action === 'learn-column') { learnColumnId = id; return render(true); }
   // The report's exercise links to the column it was shortened from.
   if (action === 'spot-column') { navigate('learn'); learnColumnId = id; return render(true); }
   if (action === 'rest-complete') return recordActivity('rest');
   if (action === 'detail') { session = state.sessions.find(s => s.id === id); if (session) navigate('detail'); return; }
-  if (action === 'feedback-humming') return requestHummingFeedback();
   if (action === 'delete-session') return deleteSession(id);
   if (action === 'play-saved') return playSaved(id);
   if (action === 'export') return exportBackup();
@@ -1906,7 +1810,6 @@ root.addEventListener('change', async event => {
       const search = onboarding.search;
       if (search.term) runSearch({ term: search.term, mode: search.mode, artistTitle: search.artistTitle });
     }
-    if (event.target.id === 'keep-audio') await persist({ ...state, settings: { ...state.settings, keepAudio: event.target.checked } });
     if (event.target.id === 'backup-file') await importBackup(event.target.files[0]);
   } catch {
     toast('백업을 가져오지 못했어요. 파일 형식을 확인해 주세요. 기존 기록은 유지했어요.');
@@ -1955,12 +1858,9 @@ root.addEventListener('submit', async event => {
   await saveSong(event.target);
 });
 
+// A drill stops when the screen is left (switched off, another app); what was judged is kept.
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden && ['recording', 'tone', 'hum'].includes(busy)) {
-    cancelCapture();
-    error = '화면을 벗어나 녹음을 멈췄어요. 이 시도는 저장하지 않았어요. 준비되면 다시 시작해 주세요.';
-    render();
-  }
+  if (document.hidden && drillRunner) finishDrill('left');
 });
 document.addEventListener('visibilitychange', () => {
   if (document.hidden && singAlong) { dropSinging(); render(); toast('화면을 벗어나 따라 부르기를 멈췄어요.'); }
@@ -1973,7 +1873,7 @@ document.addEventListener('visibilitychange', () => {
 document.addEventListener('visibilitychange', () => {
   if (!document.hidden && Date.now() - lastAwake > WAKE_AGAIN_MS) wakeServer();
 });
-window.addEventListener('pagehide', () => { audio.cancel(); dropSinging(); discardKaraokeRecording(); });
+window.addEventListener('pagehide', () => { audio.cancel(); dropSinging(); discardKaraokeRecording(); if (drillRunner) finishDrill('left'); });
 
 render();
 initialize();
