@@ -104,6 +104,8 @@ test('the line under a judged round: next step up, one more try, or that the voi
   assert.equal(roundLine({ hits: 5, total: 15, passed: false }, { status: 'running', pattern: 'octave' }, true), '15음 중 5음 · 12음이 필요해요. 한 번 더 해 볼게요.');
   assert.equal(roundLine({ hits: 9, total: 9, passed: true }, { status: 'ended', pattern: 'five' }, true), '9음 중 9음 맞았어요');
   assert.equal(roundLine({ hits: 0, total: 9, passed: false }, running, false), '소리가 잘 안 들렸어요. 평소 크기로 따라 불러 주세요.');
+  assert.equal(roundLine({ hits: 0, total: 9, passed: false, octaveBelow: true }, running, true), '피아노보다 한 옥타브 낮게 불렀어요. 피아노와 같은 높이로 불러 보세요.');
+  assert.equal(roundLine({ hits: 0, total: 9, passed: false, octaveBelow: true }, { status: 'ended', pattern: 'five' }, true), '피아노보다 한 옥타브 낮게 불렀어요. 피아노와 같은 높이로 불러 보세요.');
 });
 
 test('in the demo the practice home says it still uses the microphone and keeps nothing', () => {

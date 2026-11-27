@@ -1,6 +1,7 @@
-// The pitch practice while it runs: the microphone read every 40 ms, the piano playing the round first, a count-in,
-// then the round sung against its bars, drawn on a canvas in #drill-stage. It keeps no sound: only the readings of the
-// singing phase go back to the app, as { t, midi } numbers, and src/drill.js judges them.
+// The pitch practice while it runs: the microphone read every 40 ms, the piano playing the round first, a wait for the
+// voice, then the round sung against its bars from the moment the voice starts, drawn on a canvas in #drill-stage.
+// It keeps no sound: only the readings of the singing phase go back to the app, as { t, midi } numbers, and
+// src/drill.js judges them.
 import { DRILL } from './drill.js';
 import { detectPitch, frequencyToMidi } from './pitch.js';
 import { koreanNote } from './notes.js';
@@ -21,6 +22,22 @@ export function smoothReading(recent, midi) {
 
 /** While the piano plays, and for a moment after, the microphone hears it: nothing is read then. */
 export const quietAt = (quietUntil, t) => t < quietUntil + DRILL.quietAfter;
+
+/**
+ * Waiting for the singer: readings with a pitch in a row (`run`); once there are `need` of them the voice started at the
+ * first. A reading without a pitch clears the run, so a blip of noise starts nothing.
+ */
+export function voiceOnset(run, t, midi, need = DRILL.voiceStart) {
+  if (!Number.isFinite(midi)) return { run: [], onset: null };
+  const next = [...run, { t, midi }];
+  return { run: next, onset: next.length >= need ? next[0].t : null };
+}
+
+/** Where a reading is drawn: an octave off its bar (within three semitones once moved) is drawn on it, as folded. */
+export function shownMidi(midi, target) {
+  for (const shift of [12, -12]) if (Math.abs(midi + shift - target) <= 3) return { midi: midi + shift, folded: true };
+  return { midi, folded: false };
+}
 
 export function createDrillRunner({ stage, lease = new MicrophoneLease(), piano = new PianoBank(), makeContext = () => new (globalThis.AudioContext || globalThis.webkitAudioContext)(), now = () => performance.now() / 1000, tunables = DRILL } = {}) {
   let context = null;
@@ -47,13 +64,18 @@ export function createDrillRunner({ stage, lease = new MicrophoneLease(), piano 
     canvas.height = Math.round(width * 0.56 * ratio);
   }
 
-  /** Where the round is at time t: 'guide', 'count', 'sing', then 'done' (the frames go back to the app). */
+  /**
+   * Where the round is at time t: 'guide' (the piano, and the quiet after it), 'wait' (listening for the voice), 'sing'
+   * (from the voice's start, the round's length), then 'done': the frames go back to the app, none when no voice came.
+   */
   function advance(t) {
     if (!view || view.phase === 'shown' || view.phase === 'done') return;
-    const phase = t < view.guideEnd ? 'guide' : t < view.countEnd ? 'count' : t < view.singEnd ? 'sing' : 'done';
+    const phase = t < view.listenAt ? 'guide'
+      : view.singStart === null ? (t < view.waitEnd ? 'wait' : 'done')
+        : t < view.singStart + view.length ? 'sing' : 'done';
     view.phase = phase;
     if (phase === 'guide') say('피아노를 먼저 들어요');
-    else if (phase === 'count') say(`준비… ${Math.max(1, Math.ceil((view.countEnd - t) / tunables.beatSeconds))}`);
+    else if (phase === 'wait') say('첫 음부터 불러요');
     else if (phase === 'sing') say('따라 불러요');
     else { const resolve = pending; pending = null; resolve?.(view.frames); }
   }
@@ -70,7 +92,16 @@ export function createDrillRunner({ stage, lease = new MicrophoneLease(), piano 
       recent = next.recent;
       midi = next.midi;
     } else recent = [];
-    if (view?.phase === 'sing') view.frames.push({ t: t - view.countEnd, midi });
+    if (view?.phase === 'wait') {
+      const next = voiceOnset(view.run, t, midi, tunables.voiceStart);
+      view.run = next.run;
+      if (next.onset !== null) {
+        view.singStart = next.onset;
+        view.frames = next.run.map(reading => ({ t: reading.t - next.onset, midi: reading.midi }));
+        view.phase = 'sing';
+        say('따라 불러요');
+      }
+    } else if (view?.phase === 'sing') view.frames.push({ t: t - view.singStart, midi });
   }
 
   function draw() {
@@ -99,15 +130,17 @@ export function createDrillRunner({ stage, lease = new MicrophoneLease(), piano 
       pen.beginPath(); pen.moveTo(left, y(midi)); pen.lineTo(W - right, y(midi)); pen.stroke();
       if ((midi - Math.ceil(lo)) % 2 === 0) { pen.fillStyle = COLORS.muted; pen.fillText(koreanNote(midi), left - 6 * ratio, y(midi)); }
     }
-    // Where the round is now, in notes: through the guide at its pace, through the singing at the singing pace.
+    // Where the round is now, in notes: through the guide at its pace, on the first note while waiting for the voice,
+    // through the singing at the singing pace.
     const at = view.phase === 'guide' ? (t - view.start) / tunables.guideSeconds
-      : view.phase === 'sing' ? (t - view.countEnd) / tunables.noteSeconds : null;
+      : view.phase === 'wait' ? 0
+        : view.phase === 'sing' ? (t - view.singStart) / tunables.noteSeconds : null;
     targets.forEach((target, i) => {
       const judged = view.judged?.notes[i];
       pen.fillStyle = judged ? (judged.hit ? COLORS.hit : COLORS.miss) : at !== null && Math.floor(at) === i ? COLORS.now : COLORS.bar;
       pen.fillRect(x(i) + 2 * ratio, y(target.midi + band), x(i + 1) - x(i) - 4 * ratio, y(target.midi - band) - y(target.midi + band));
     });
-    // The voice over the bars, from the singing phase.
+    // The voice over the bars, from the singing phase; an octave off its bar is drawn on it, dashed and pale.
     pen.lineCap = 'round';
     pen.lineWidth = 4 * ratio;
     const clamp = midi => Math.min(H - 2 * ratio, Math.max(2 * ratio, y(midi)));
@@ -116,19 +149,18 @@ export function createDrillRunner({ stage, lease = new MicrophoneLease(), piano 
       const b = view.frames[i];
       if (a.midi === null || b.midi === null || Math.abs(a.midi - b.midi) > 2) continue;
       const target = targets[Math.min(n - 1, Math.max(0, Math.floor(b.t / tunables.noteSeconds)))];
-      pen.strokeStyle = Math.abs(b.midi - target.midi) <= band ? COLORS.green : COLORS.voice;
-      pen.beginPath(); pen.moveTo(x(a.t / tunables.noteSeconds), clamp(a.midi)); pen.lineTo(x(b.t / tunables.noteSeconds), clamp(b.midi)); pen.stroke();
+      const from = shownMidi(a.midi, target.midi);
+      const to = shownMidi(b.midi, target.midi);
+      const folded = from.folded || to.folded;
+      pen.setLineDash(folded ? [3 * ratio, 6 * ratio] : []);
+      pen.strokeStyle = !folded && Math.abs(b.midi - target.midi) <= band ? COLORS.green : COLORS.voice;
+      pen.beginPath(); pen.moveTo(x(a.t / tunables.noteSeconds), clamp(from.midi)); pen.lineTo(x(b.t / tunables.noteSeconds), clamp(to.midi)); pen.stroke();
     }
+    pen.setLineDash([]);
     if (at !== null && at >= 0 && at <= n) {
       pen.strokeStyle = COLORS.ink;
       pen.lineWidth = 1.5 * ratio;
       pen.beginPath(); pen.moveTo(x(at), 4 * ratio); pen.lineTo(x(at), H - 4 * ratio); pen.stroke();
-    }
-    if (view.phase === 'count') {
-      pen.fillStyle = COLORS.ink;
-      pen.textAlign = 'center';
-      pen.font = `800 ${34 * ratio}px 'Noto Sans KR', sans-serif`;
-      pen.fillText(String(Math.max(1, Math.ceil((view.countEnd - t) / tunables.beatSeconds))), W / 2, H / 2);
     }
   }
 
@@ -183,15 +215,18 @@ export function createDrillRunner({ stage, lease = new MicrophoneLease(), piano 
       frame = requestAnimationFrame(loop);
     },
 
-    /** One round: the piano plays it, a count-in, then it is sung. The singing's readings, or null when stopped. */
+    /**
+     * One round: the piano plays it, then the voice is waited for (`waitVoice` seconds) and the round is sung from the
+     * moment it starts. The singing's readings (none when no voice came), or null when stopped.
+     */
     async runRound(targets) {
       if (!running) return null;
       say('피아노를 먼저 들어요');
       const start = now() + 0.3;
       const guideEnd = start + targets.length * tunables.guideSeconds;
-      const countEnd = guideEnd + tunables.countIn * tunables.beatSeconds;
-      view = { targets, start, guideEnd, countEnd, singEnd: countEnd + targets.at(-1).end + tunables.lag, frames: [], judged: null, phase: 'guide' };
       quietUntil = guideEnd + PIANO_TAIL;
+      const listenAt = quietUntil + DRILL.quietAfter;
+      view = { targets, start, listenAt, waitEnd: listenAt + tunables.waitVoice, length: targets.at(-1).end + tunables.lag, singStart: null, run: [], frames: [], judged: null, phase: 'guide' };
       const done = new Promise(resolve => { pending = resolve; });
       playGuide(targets, start);
       return done;

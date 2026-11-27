@@ -4,14 +4,16 @@
 import { RANGE_BOUNDS } from './vocal-range.js';
 
 /**
- * Starting values, all in one place, to be tuned on the phone: the band (cents either side of a target), the ladder's
- * hold, how a round is played and sung (seconds), how a sung note is judged, and how far a climb may go.
+ * Starting values, all in one place, tuned on the phone: the band (cents either side of a target), the ladder's hold,
+ * how a round is played and sung (seconds; the piano plays at the pace it is sung), how the singing starts (it waits up
+ * to `waitVoice` seconds for `voiceStart` readings in a row with a pitch), how a sung note is judged, and how far a
+ * climb may go.
  */
 export const DRILL = Object.freeze({
   band: 65, hold: 3, grace: 0.25, drain: 0.9,
-  guideSeconds: 0.5, countIn: 3, beatSeconds: 0.5, noteSeconds: 0.7,
+  guideSeconds: 0.6, noteSeconds: 0.6, waitVoice: 8, voiceStart: 3,
   onset: 0.2, lag: 0.15, hitRatio: 0.5,
-  maxRounds: 12, failLimit: 2, startBelow: 3, ladderSteps: 5,
+  maxRounds: 12, failLimit: 2, startBelow: 7, ladderSteps: 5,
   minMidi: 40, maxMidi: 84, quietAfter: 0.3,
 });
 
@@ -24,7 +26,7 @@ export const PATTERNS = Object.freeze({
 // Without a comfortable top, the first round's top note by voice: C4 for a lower voice, G4 for a higher one.
 const START_TOP = { male: 60, female: 67 };
 
-/** The first round's top note: three semitones under the comfortable top, or by voice type; null when neither is known. */
+/** The first round's top note: seven semitones under the comfortable top, or by voice type; null when neither is known. */
 export function scaleStartTop(voice, voiceType) {
   if (Number.isInteger(voice?.comfortableHighMidi)) return voice.comfortableHighMidi - DRILL.startBelow;
   return START_TOP[voiceType] ?? null;
@@ -50,22 +52,32 @@ const spreadOf = cents => {
   return Math.round(Math.sqrt(cents.reduce((sum, value) => sum + (value - mean) ** 2, 0) / cents.length));
 };
 
+// A round whose middle reading sits this many semitones under its notes was sung an octave down (a little flat or
+// late included): a lower voice often drops an octave under a high piano. It is said, never counted as hit.
+const OCTAVE_BELOW = Object.freeze({ from: -15, to: -9 });
+
 /**
  * One sung round, note by note. A note's window leaves out the way in (`onset`) and allows for the singer and the
  * analysis being a little late (`lag`); the note is hit when at least `hitRatio` of the window's readings (silence
  * counts against it) sit inside the band. The spread is how much the in-band readings moved, in cents.
+ * `octaveBelow`: the round was sung an octave under the piano.
  */
 export function judgeRound(targets, frames, pattern, tunables = DRILL) {
+  const offsets = [];
   const notes = targets.map(target => {
     const from = target.start + tunables.onset + tunables.lag;
     const to = target.end + tunables.lag;
     const inWindow = frames.filter(frame => frame.t >= from - 1e-9 && frame.t < to - 1e-9);
-    const inside = inWindow.filter(frame => Number.isFinite(frame.midi) && Math.abs(centsOff(frame.midi, target.midi)) <= tunables.band);
+    const voiced = inWindow.filter(frame => Number.isFinite(frame.midi));
+    offsets.push(...voiced.map(frame => frame.midi - target.midi));
+    const inside = voiced.filter(frame => Math.abs(centsOff(frame.midi, target.midi)) <= tunables.band);
     const ratio = inWindow.length ? inside.length / inWindow.length : 0;
     return { midi: target.midi, hit: ratio >= tunables.hitRatio, ratio, spread: spreadOf(inside.map(frame => centsOff(frame.midi, target.midi))) };
   });
   const hits = notes.filter(note => note.hit).length;
-  return { notes, hits, total: notes.length, passed: hits >= PATTERNS[pattern].pass };
+  const middle = offsets.sort((a, b) => a - b)[Math.floor(offsets.length / 2)];
+  const octaveBelow = offsets.length > 0 && middle >= OCTAVE_BELOW.from && middle <= OCTAVE_BELOW.to;
+  return { notes, hits, total: notes.length, passed: hits >= PATTERNS[pattern].pass, octaveBelow };
 }
 
 /** A climb: rounds a semitone apart, from `top` up. */

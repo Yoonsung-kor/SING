@@ -8,7 +8,11 @@ test('the tunables and patterns are the spec\'s values', () => {
   assert.equal(DRILL.band, 65);
   assert.equal(DRILL.hold, 3);
   assert.equal(DRILL.drain, 0.9);
-  assert.equal(DRILL.noteSeconds, 0.7);
+  assert.equal(DRILL.noteSeconds, 0.6);
+  assert.equal(DRILL.guideSeconds, DRILL.noteSeconds, 'the piano plays at the pace it is sung');
+  assert.equal(DRILL.waitVoice, 8);
+  assert.equal(DRILL.voiceStart, 3);
+  assert.ok(!('countIn' in DRILL) && !('beatSeconds' in DRILL), 'the voice starts the singing, not a count');
   assert.equal(DRILL.maxRounds, 12);
   assert.equal(DRILL.failLimit, 2);
   assert.deepEqual(PATTERNS.five, { offsets: [0, 2, 4, 5, 7, 5, 4, 2, 0], pass: 7 });
@@ -16,18 +20,18 @@ test('the tunables and patterns are the spec\'s values', () => {
   assert.equal(PATTERNS.octave.pass, 12);
 });
 
-test('the first round tops out three semitones under the comfortable top, or by voice type without one', () => {
-  assert.equal(scaleStartTop({ comfortableHighMidi: 69 }, null), 66);
-  assert.equal(scaleStartTop({ comfortableHighMidi: 69 }, 'female'), 66, 'a saved top wins');
+test('the first round tops out seven semitones under the comfortable top, or by voice type without one', () => {
+  assert.equal(scaleStartTop({ comfortableHighMidi: 69 }, null), 62);
+  assert.equal(scaleStartTop({ comfortableHighMidi: 69 }, 'female'), 62, 'a saved top wins');
   assert.equal(scaleStartTop(null, 'male'), 60);
   assert.equal(scaleStartTop(null, 'female'), 67);
   assert.equal(scaleStartTop(null, null), null);
 });
 
-test('a round is the pattern under its top, one note every 0.7 s from 0', () => {
+test('a round is the pattern under its top, one note every 0.6 s from 0', () => {
   const five = roundTargets(67, 'five');
   assert.deepEqual(five.map(n => n.midi), [60, 62, 64, 65, 67, 65, 64, 62, 60]);
-  assert.deepEqual([five[0].start, five[0].end, five[8].end].map(x => Math.round(x * 100) / 100), [0, 0.7, 6.3]);
+  assert.deepEqual([five[0].start, five[0].end, five[8].end].map(x => Math.round(x * 100) / 100), [0, 0.6, 5.4]);
   assert.deepEqual(roundTargets(72, 'octave').map(n => n.midi).slice(0, 8), [60, 62, 64, 65, 67, 69, 71, 72]);
 });
 
@@ -50,10 +54,20 @@ test('every note sung on time and in tune passes the round', () => {
   assert.equal(r.notes[0].midi, 60);
 });
 
-test('a singer 0.2 s late still hits; a whole note (0.7 s) late misses nearly all', () => {
+test('a singer 0.2 s late still hits; a whole note (0.6 s) late misses nearly all', () => {
   const targets = roundTargets(67, 'five');
   assert.equal(judgeRound(targets, sung(targets, 0.2), 'five').hits, 9);
-  assert.ok(judgeRound(targets, sung(targets, 0.7), 'five').hits <= 2);
+  assert.ok(judgeRound(targets, sung(targets, 0.6), 'five').hits <= 2);
+});
+
+test('a round sung an octave under the piano, even a little flat, is said so and hits nothing', () => {
+  const targets = roundTargets(67, 'five');
+  const under = judgeRound(targets, sung(targets, 0, -1200), 'five');
+  assert.deepEqual([under.hits, under.octaveBelow], [0, true]);
+  assert.equal(judgeRound(targets, sung(targets, 0.3, -1350), 'five').octaveBelow, true, 'late and flat as on the phone');
+  assert.equal(judgeRound(targets, sung(targets), 'five').octaveBelow, false);
+  assert.equal(judgeRound(targets, sung(targets, 0, -500), 'five').octaveBelow, false, 'a fourth under is not an octave');
+  assert.equal(judgeRound(targets, frames([{ d: 6, midi: null }]), 'five').octaveBelow, false, 'silence is not under');
 });
 
 test('60 cents off is inside the 65-cent band; 80 cents off is not', () => {

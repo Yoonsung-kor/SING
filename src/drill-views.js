@@ -69,6 +69,7 @@ export function drillHistoryItem(drill) {
 /** The line under a judged round: the next step up, one more try, or that the voice was not heard. */
 export function roundLine(judged, climb, voiced) {
   if (!voiced) return '소리가 잘 안 들렸어요. 평소 크기로 따라 불러 주세요.';
+  if (judged.octaveBelow) return '피아노보다 한 옥타브 낮게 불렀어요. 피아노와 같은 높이로 불러 보세요.';
   const score = `${judged.total}음 중 ${judged.hits}음`;
   if (climb.status !== 'running') return `${score} 맞았어요`;
   if (judged.passed) return `${score} 맞았어요 · 다음은 반음 위`;
