@@ -72,7 +72,7 @@ export function drillResultView(v) {
       : `<p class="eyebrow">편하게 지나간 가장 높은 음</p>${note}<p>통과한 판 ${passed}개</p>`;
   const currentTop = v.state?.settings?.voice?.comfortableHighMidi ?? null;
   const card = saved ? '<p class="drill-saved">저장했어요 ✓</p>' : suggestionDone ? '' : suggestionBlock(suggestion, { keyChoice, currentTop });
-  const next = reached ? button(currentTop === record.topMidi ? '이 높이로 곡 고르기' : '곡 고르러 가기', 'songs') : '';
+  const next = reached ? button(currentTop === record.topMidi ? '이 높이로 곡 고르기' : '곡 고르러 가기', 'songs', { cls: 'drill-next' }) : '';
   return `<div class="narrow">${back('오늘의 음정 연습', 'practice-home')}<div class="lesson-header"><h1>음계 오르내리기</h1><p>${e(endWords(record.endReason, record.pattern))}</p></div><section class="surface drill-result">${top}${Number.isInteger(speechMidi) ? `<p class="subtle">말소리 높이 ${e(koreanNote(speechMidi))}에서 시작했어요</p>` : ''}${card}</section><div class="action-row">${next}${button('다시 하기', 'practice-home', { cls: 'secondary' })}${button('기록 보기', 'history', { cls: 'quiet' })}</div></div>`;
 }
 
