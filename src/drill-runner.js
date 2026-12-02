@@ -83,7 +83,7 @@ export function createDrillRunner({ stage, lease = new MicrophoneLease(), piano 
    * when no voice came.
    */
   function advance(t) {
-    if (!view || view.phase === 'shown' || view.phase === 'done') return;
+    if (!view || view.kind === 'count' || view.phase === 'shown' || view.phase === 'done') return;
     if (view.kind === 'speech') {
       view.phase = view.singStart === null ? (t < view.waitEnd ? 'wait' : 'done')
         : t < view.singStart + tunables.speakSeconds ? 'speak' : 'done';
@@ -165,6 +165,14 @@ export function createDrillRunner({ stage, lease = new MicrophoneLease(), piano 
     pen.clearRect(0, 0, W, H);
     if (!view) return;
     if (view.kind === 'speech') return drawSpeech(W, H, ratio);
+    if (view.kind === 'count') {
+      pen.fillStyle = COLORS.green;
+      pen.font = `800 ${Math.round(H * 0.45)}px 'Noto Sans KR', sans-serif`;
+      pen.textAlign = 'center';
+      pen.textBaseline = 'middle';
+      pen.fillText(String(view.n), W / 2, H / 2);
+      return;
+    }
     const { targets } = view;
     const n = targets.length;
     const lo = Math.min(...targets.map(x => x.midi)) - 2;
@@ -209,26 +217,28 @@ export function createDrillRunner({ stage, lease = new MicrophoneLease(), piano 
     if (running) frame = requestAnimationFrame(loop);
   }
 
-  /** Plays the round on the piano from `start`, a note every `guideSeconds`, each into the next; missing samples leave it silent. */
-  async function playGuide(targets, start) {
-    try {
-      const loaded = await Promise.all(targets.map(target => piano.load(context, target.midi)));
-      loaded.forEach((sample, i) => {
-        const at = start + i * tunables.guideSeconds;
-        const when = context.currentTime + Math.max(0, at - now());
-        const note = context.createBufferSource();
-        note.buffer = sample.buffer;
-        note.playbackRate.value = sample.playbackRate;
-        const { holdUntil, silentAt } = guideEnvelope(i, loaded.length, tunables.guideSeconds);
-        const gain = context.createGain();
-        gain.gain.setValueAtTime(0.7, when);
-        gain.gain.setValueAtTime(0.7, when + holdUntil);
-        gain.gain.linearRampToValueAtTime(0, when + silentAt);
-        note.connect(gain).connect(context.destination);
-        note.start(when);
-        note.stop(when + silentAt + 0.02);
-      });
-    } catch { say('피아노 소리를 불러오지 못했어요. 막대를 보고 따라 해 주세요.'); }
+  /** The round's piano notes (from the bank once fetched); null when they cannot be had. */
+  async function loadGuide(targets) {
+    try { return await Promise.all(targets.map(target => piano.load(context, target.midi))); } catch { return null; }
+  }
+
+  /** Plays the loaded round from `start`, a note every `guideSeconds`, each into the next. */
+  function playGuide(loaded, start) {
+    loaded.forEach((sample, i) => {
+      const at = start + i * tunables.guideSeconds;
+      const when = context.currentTime + Math.max(0, at - now());
+      const note = context.createBufferSource();
+      note.buffer = sample.buffer;
+      note.playbackRate.value = sample.playbackRate;
+      const { holdUntil, silentAt } = guideEnvelope(i, loaded.length, tunables.guideSeconds);
+      const gain = context.createGain();
+      gain.gain.setValueAtTime(0.7, when);
+      gain.gain.setValueAtTime(0.7, when + holdUntil);
+      gain.gain.linearRampToValueAtTime(0, when + silentAt);
+      note.connect(gain).connect(context.destination);
+      note.start(when);
+      note.stop(when + silentAt + 0.02);
+    });
   }
 
   return {
@@ -278,6 +288,9 @@ export function createDrillRunner({ stage, lease = new MicrophoneLease(), piano 
      */
     async runRound(targets) {
       if (!running) return null;
+      // The notes are loaded before the round's clock starts: a slow first load used to let them sound all at once.
+      const loaded = await loadGuide(targets);
+      if (!running) return null;
       say('피아노를 먼저 들어요');
       const start = now() + 0.3;
       const guideEnd = start + targets.length * tunables.guideSeconds;
@@ -285,8 +298,19 @@ export function createDrillRunner({ stage, lease = new MicrophoneLease(), piano 
       const listenAt = quietUntil + DRILL.quietAfter;
       view = { kind: 'round', targets, start, listenAt, waitEnd: listenAt + tunables.waitVoice, length: targets.at(-1).end + tunables.lag, singStart: null, run: [], frames: [], judged: null, phase: 'guide' };
       const done = new Promise(resolve => { pending = resolve; });
-      playGuide(targets, start);
+      if (loaded) playGuide(loaded, start);
+      else say('피아노 소리를 불러오지 못했어요. 막대를 보고 따라 해 주세요.');
       return done;
+    },
+
+    /** Fetches a round's piano notes ahead (during the count before it); a failure is met again when it is played. */
+    prepare(targets) { if (running) loadGuide(targets); },
+
+    /** The count before the first round: a big number on the stage and a line under it. */
+    countIn(n, text) {
+      view = { kind: 'count', n };
+      say(text);
+      draw();
     },
 
     /** The judged round on its bars (hit green, missed orange) and a line under it. */

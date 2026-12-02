@@ -24,7 +24,7 @@ const VIDEO_STATUS = {
   failed: '영상을 찾지 못했어요. 잠시 후 다시 열어 주세요.',
 };
 
-export const defaultSongUi = () => ({ side: 'mv', consent: false, videos: { mv: 'idle', karaoke: 'idle' }, sections: 'idle', lyrics: 'idle', lyricsStyle: 'karaoke', panel: null, pasteError: '', pinError: '', playerError: null, singing: false, singReport: null, karaoke: null, lyricsSearch: null });
+export const defaultSongUi = () => ({ side: 'mv', consent: false, videos: { mv: 'idle', karaoke: 'idle' }, sections: 'idle', lyrics: 'idle', lyricsStyle: 'karaoke', panel: null, pasteError: '', pinError: '', playerError: null, singing: false, singCount: null, singReport: null, karaoke: null, lyricsSearch: null });
 
 export function currentVideoId(song, side) {
   const entry = readMedia(song)[side];
@@ -146,6 +146,8 @@ function singBlock(media, ui, videoId) {
   const report = ui.singReport;
   const status = report?.status === 'short' ? '<p class="media-status" role="status">조금 더 불러 주세요. 20초 넘게 소리가 잡혀야 리포트를 만들 수 있어요.<br>소리가 작으면 잘 안 잡혀요. 평소 크기로 불러 주세요.</p>' : '';
   if (!videoId) return status;
+  // 3·2·1 after the tap, before the song plays and the microphone listens.
+  if (ui.singCount) return `<div class="media-sing open"><p class="countdown" aria-live="assertive">${ui.singCount}</p><p class="media-status">곧 노래가 나와요</p></div>`;
   // While the microphone is open the stop button stays, whatever other panel was opened meanwhile.
   if (ui.panel !== 'sing' && !ui.singing) return `<div class="media-sing"><button class="button secondary small" data-action="media-sing-open">따라 부르고 리포트 받기</button>${status}</div>`;
   const act = ui.singing
@@ -190,6 +192,8 @@ const clock = seconds => `${Math.floor(seconds / 60)}:${String(seconds % 60).pad
 
 function karaokeBlock(ui) {
   const state = ui.karaoke;
+  // 3·2·1 after "여기서 녹음하기", before the microphone records.
+  if (state?.status === 'countdown') return `<div class="media-karaoke open"><p class="countdown" aria-live="assertive">${state.n}</p><p class="media-status">곧 녹음을 시작해요</p></div>`;
   // While the microphone is open the time and the stop button stay, whatever other panel was opened meanwhile.
   if (state?.status === 'recording') {
     return `<div class="media-karaoke open"><p class="media-status"><span role="status">녹음하고 있어요. 화면을 켜 둔 채로 두세요.</span> <span class="karaoke-clock">${clock(Math.max(0, Math.floor(state.seconds ?? 0)))}</span></p><button class="button small" data-action="media-karaoke-record-stop">녹음 멈추고 분석하기</button></div>`;
@@ -199,8 +203,8 @@ function karaokeBlock(ui) {
     : state?.status === 'short' ? '<p class="media-status" role="status">목소리가 충분히 잡히지 않았어요. 다른 녹음으로 다시 해 보세요.</p>' : '';
   if (ui.panel !== 'karaoke') return `<div class="media-karaoke"><button class="button secondary small" data-action="media-karaoke-open">노래방 녹음 분석하기</button>${status}</div>`;
   const busy = state?.status === 'analyzing';
-  // Recording in the app comes second, and only where it is switched on (plan N Task 7: until checked at a karaoke room).
-  const record = ui.recordInApp ? `<button class="button secondary small" data-action="media-karaoke-record" ${busy ? 'disabled' : ''}>여기서 녹음하기</button>` : '';
+  // Recording in the app comes second, after the file from the phone's own recorder.
+  const record = `<button class="button secondary small" data-action="media-karaoke-record" ${busy ? 'disabled' : ''}>여기서 녹음하기</button>`;
   return `<div class="media-karaoke open"><p>노래방에서 부른 녹음을 이 폰 안에서 분석해요. 녹음은 어디로도 보내지 않고, 이 화면을 떠나면 지워져요.</p><button class="button small" data-action="media-karaoke-file" ${busy ? 'disabled' : ''}>녹음 파일 고르기</button><p class="subtle">노래방에서 폰의 녹음 앱으로 녹음한 파일을 골라 주세요.</p>${record}<button class="text-button" data-action="media-karaoke-close">닫기</button>${status}</div>`;
 }
 

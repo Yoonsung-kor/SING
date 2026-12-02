@@ -9,6 +9,7 @@ import { localDay, addActivity, retireDraft } from './lesson.js';
 import { DRILL, PATTERNS, scaleStartTop, speechPitch, speechStartTop, keyFromSpeech, roundTargets, judgeRound, startClimb, nextClimb, endClimb, scaleRecord, drillCounts, painToday, topSuggestion, undoPain } from './drill.js';
 import { createDrillRunner } from './drill-runner.js';
 import { roundLine } from './drill-views.js';
+import { countdown } from './countdown.js';
 import { koreanNote } from './notes.js';
 import { defaultState, openStore } from './storage.js';
 import { AudioEngine, microphoneError } from './audio.js';
@@ -122,7 +123,6 @@ let karaokePlayback = null;
 let karaokeRecorder = null;
 // Recording in the app is shown only on pages opened with ?record until it has been checked at a karaoke room
 // (plan N Task 7): phones may treat the sound differently from their own recorder app, which is what was tested.
-const RECORD_IN_APP = (() => { try { return new URLSearchParams(location.search).has('record'); } catch { return false; } })();
 let pendingPickList = null;
 // Pages that own the shared pick state: onboarding and '곡 찾아 담기'.
 const isPickerPage = target => target.startsWith('voice-') || target === 'song-pick';
@@ -147,6 +147,8 @@ let mediaTicker = null;
 const songLyrics = new Map();
 // The sing-along measurement in progress (microphone open) and the video it times, or null.
 let singAlong = null;
+// The 3·2·1 before singing along: a newer tap, leaving the song or another video makes an older count start nothing.
+let singCountToken = 0;
 let singVideoId = null;
 let lyricsStyle = 'karaoke';
 let lyricsScrollAt = 0;
@@ -175,7 +177,7 @@ function render(focus = false) {
   const nudge = initialized && !demo && page === 'home'
     ? nextNudge(state, { today: localDay(), now: Date.now(), standalone: isStandalone({ matchMedia: query => window.matchMedia(query), standalone: navigator.standalone }), hasFeedbackUrl: Boolean(appConfig.feedbackUrl) })
     : null;
-  const v = { page, state, session, busy, demo, error, storageError, songQuery, songDraft, songError, selectedSongId, selectedPlaylistId, playlistDraft, playlistError, recLoading, recError, onboarding, loading: !initialized && !demo, songUi: { ...songUi, consent: hasCurrentConsent(state.settings), comfortHigh: state.settings.voice?.comfortableHighMidi ?? null, karaokeAudio: Boolean(karaokeTake?.samples), recordInApp: RECORD_IN_APP }, lyricsLines: songLyrics.get(selectedSongId) ?? null, learnColumnId, today: localDay(), drillPattern, drillResult, serverWaking, inviteError, outsideUrl, nudge, feedbackUrl: appConfig.feedbackUrl, installHelp };
+  const v = { page, state, session, busy, demo, error, storageError, songQuery, songDraft, songError, selectedSongId, selectedPlaylistId, playlistDraft, playlistError, recLoading, recError, onboarding, loading: !initialized && !demo, songUi: { ...songUi, consent: hasCurrentConsent(state.settings), comfortHigh: state.settings.voice?.comfortableHighMidi ?? null, karaokeAudio: Boolean(karaokeTake?.samples) }, lyricsLines: songLyrics.get(selectedSongId) ?? null, learnColumnId, today: localDay(), drillPattern, drillResult, serverWaking, inviteError, outsideUrl, nudge, feedbackUrl: appConfig.feedbackUrl, installHelp };
   // While a song's player is mounted, only the parts around it are redrawn: moving an iframe would reload the video.
   if (!focus && page === 'song-detail' && playerFor === selectedSongId && document.querySelector('#song-player-slot')) {
     const parts = songDetailParts(v);
@@ -350,6 +352,12 @@ async function startKaraokeRecording() {
   songPlayer.pause();
   const recorder = createKaraokeRecorder();
   karaokeRecorder = recorder;
+  // 3·2·1 first, so the singer has a moment after the tap; leaving the screen meanwhile records nothing.
+  const ready = await countdown(n => showKaraoke({ status: 'countdown', n }), { alive: () => karaokeRecorder === recorder && onSongScreen(song.id) });
+  if (!ready) {
+    if (karaokeRecorder === recorder) { karaokeRecorder = null; showKaraoke(null); }
+    return;
+  }
   showKaraoke({ status: 'recording', seconds: 0 });
   let failure = null;
   const started = await recorder.start(seconds => {
@@ -778,7 +786,7 @@ async function handleMedia(action, id) {
   if (action === 'media-karaoke-open') { songUi = { ...songUi, panel: 'karaoke', pasteError: '', pinError: '' }; return render(); }
   if (action === 'media-karaoke-close') { songUi = { ...songUi, panel: null }; return render(); }
   if (action === 'media-karaoke-file') return document.querySelector('#karaoke-file')?.click();
-  if (action === 'media-karaoke-record') return RECORD_IN_APP ? startKaraokeRecording() : undefined;
+  if (action === 'media-karaoke-record') return startKaraokeRecording();
   if (action === 'media-karaoke-record-stop') return finishKaraokeRecording();
   if (action === 'media-karaoke-play') return playKaraokeAt(Number(id));
   // The picture: six seconds of the recording from just before the tapped time.
@@ -808,9 +816,14 @@ async function handleMedia(action, id) {
     return render();
   }
   if (action === 'media-sing-start') {
-    if (!videoId || singAlong) return;
+    if (!videoId || singAlong || songUi.singCount) return;
     if (karaokeRecorder) return toast('노래방 녹음을 먼저 멈춰 주세요.');
     if (songPlayer.currentTime() === null) return toast('영상이 준비되면 다시 눌러 주세요.');
+    const count = ++singCountToken;
+    const songId = song.id;
+    const ready = await countdown(n => { songUi = { ...songUi, singCount: n }; render(); }, { alive: () => count === singCountToken && onSongScreen(songId) && songPlayer.currentVideoId() === videoId });
+    if (count === singCountToken) songUi = { ...songUi, singCount: null };
+    if (!ready || singAlong) { if (onSongScreen(songId)) render(); return; }
     const singer = createSingAlong();
     singAlong = singer;
     singVideoId = videoId;
@@ -1203,7 +1216,6 @@ async function undoPainToday() {
 const SPEAK_FIRST = "평소 말하듯 '안녕하세요'를 두 번 말해 주세요";
 const SPEAK_AGAIN = "말소리가 잘 안 들렸어요. 한 번 더 '안녕하세요'라고 말해 주세요.";
 const SPEAK_NONE = '말소리가 잘 안 들렸어요. 조용한 곳에서 다시 시작해 주세요.';
-const SPEECH_SHOWN_MS = 1500;
 
 /**
  * The scale climb: open the microphone, hear where the speaking voice sits (twice at most), start two semitones above
@@ -1242,9 +1254,6 @@ async function startScale() {
   if (speech !== null) {
     drillSpeech = speech;
     top = speechStartTop(speech, drillClimb.pattern);
-    runner.tell(`말할 때 높이는 ${koreanNote(speech)}예요. 여기서 시작할게요.`);
-    await wait(SPEECH_SHOWN_MS);
-    if (drillRunner !== runner) return;
   } else {
     top = scaleStartTop(state.settings.voice);
     if (top === null) {
@@ -1259,6 +1268,10 @@ async function startScale() {
   // A first round the piano cannot play moves inside its notes.
   const lowestTop = DRILL.minMidi + Math.max(...PATTERNS[drillClimb.pattern].offsets);
   drillClimb = { ...drillClimb, top: Math.max(lowestTop, Math.min(DRILL.maxMidi, top)) };
+  // 3·2·1 before the first round, its piano fetched meanwhile; the rounds after it follow on their own.
+  runner.prepare(roundTargets(drillClimb.top, drillClimb.pattern));
+  const line = speech !== null ? `말할 때 높이는 ${koreanNote(speech)}예요. 곧 피아노가 나와요.` : '곧 피아노가 나와요.';
+  if (!(await countdown(n => runner.countIn(n, line), { alive: () => drillRunner === runner }))) return;
   while (drillRunner === runner && drillClimb.status === 'running') {
     const targets = roundTargets(drillClimb.top, drillClimb.pattern);
     const frames = await runner.runRound(targets);
