@@ -6,7 +6,7 @@ import { fileProblem, decodeToMono } from './karaoke-file.js';
 import { runAnalysis } from './analysis-client.js';
 import { createKaraokeRecorder } from './karaoke-recorder.js';
 import { localDay, addActivity, retireDraft } from './lesson.js';
-import { DRILL, PATTERNS, scaleStartTop, speechPitch, speechStartTop, roundTargets, judgeRound, startClimb, nextClimb, endClimb, scaleRecord, drillCounts, painToday, topSuggestion } from './drill.js';
+import { DRILL, PATTERNS, scaleStartTop, speechPitch, speechStartTop, keyFromSpeech, roundTargets, judgeRound, startClimb, nextClimb, endClimb, scaleRecord, drillCounts, painToday, topSuggestion } from './drill.js';
 import { createDrillRunner } from './drill-runner.js';
 import { roundLine } from './drill-views.js';
 import { koreanNote } from './notes.js';
@@ -1282,25 +1282,27 @@ async function finishDrill(reason) {
   }
   if (page !== 'drill') return;
   if (!keep) return navigate('practice-home');
-  drillResult = { record, suggestion: topSuggestion(state.settings.voice, record.topMidi), suggestionDone: false, speechMidi: drillSpeech };
+  drillResult = { record, suggestion: topSuggestion(state.settings.voice, record.topMidi), suggestionDone: false, speechMidi: drillSpeech, keyChoice: keyFromSpeech(drillSpeech), saved: false };
   navigate('drill-result');
 }
 
 /**
- * The result's question about the comfortable top: set or raise it only when asked, kept as measured by the scale. A
- * first one comes with the key the singer chose on the card.
+ * The result's question about the comfortable top: saved (a first one, with the key chosen on the card), raised or
+ * lowered only when asked, kept as measured by the scale.
  */
-async function answerTop(accept, voiceType = null) {
+async function answerTop(accept) {
   if (!drillResult || drillResult.suggestionDone) return;
   const { suggestion } = drillResult;
-  if (accept && suggestion && suggestion.kind !== 'lower') {
+  let saved = false;
+  if (accept && suggestion) {
     const old = state.settings.voice;
-    const voice = { ...(old ?? { basis: [] }), comfortableHighMidi: suggestion.midi, voiceType: old?.voiceType ?? voiceType, method: 'scale', updatedAt: new Date().toISOString() };
-    try { validateVoice(voice); } catch { return toast('편한 최고음을 바꾸지 못했어요.'); }
+    const voice = { ...(old ?? { basis: [] }), comfortableHighMidi: suggestion.midi, voiceType: old?.voiceType ?? drillResult.keyChoice, method: 'scale', updatedAt: new Date().toISOString() };
+    try { validateVoice(voice); } catch { return toast('편한 최고음을 저장하지 못했어요.'); }
     if (!(await persist({ ...state, settings: { ...state.settings, voice } }))) return;
-    toast(old ? '편한 최고음을 바꿨어요.' : '편한 최고음을 정했어요.');
+    toast(old ? '편한 최고음을 바꿨어요.' : '편한 최고음을 저장했어요.');
+    saved = true;
   }
-  drillResult = { ...drillResult, suggestionDone: true };
+  drillResult = { ...drillResult, suggestionDone: true, saved };
   render();
 }
 
@@ -1799,7 +1801,8 @@ async function handle(action, id) {
   if (action === 'drill-scale') return startScale();
   if (action === 'drill-leave' && !drillRunner) return navigate('practice-home');
   if (['drill-hard', 'drill-pain', 'drill-leave'].includes(action)) return finishDrill({ 'drill-hard': 'hard', 'drill-pain': 'pain', 'drill-leave': 'left' }[action]);
-  if (action === 'drill-high-yes' || action === 'drill-high-no') return answerTop(action === 'drill-high-yes', ['male', 'female'].includes(id) ? id : null);
+  if (action === 'drill-key' && drillResult && ['male', 'female'].includes(id)) { drillResult = { ...drillResult, keyChoice: id }; return render(); }
+  if (action === 'drill-high-yes' || action === 'drill-high-no') return answerTop(action === 'drill-high-yes');
   if (action === 'rest') return navigate('rest');
   if (action === 'learn-complete') return recordActivity('learn');
   if (action === 'learn-column') { learnColumnId = id; return render(true); }

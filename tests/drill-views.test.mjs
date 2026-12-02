@@ -9,7 +9,9 @@ const voice = { comfortableHighMidi: 69, voiceType: 'male', method: 'manual', up
 const stateWith = (extra = {}) => ({ ...defaultState(), ...extra, settings: { ...defaultState().settings, voice, ...(extra.settings ?? {}) } });
 const home = (extra = {}) => practiceHomeView({ state: stateWith(extra.state), today: TODAY, drillPattern: 'five', ...extra.v });
 const record = (extra = {}) => ({ id: 'd1', kind: 'scale', day: TODAY, startedAt: `${TODAY}T10:00:00.000Z`, endedAt: `${TODAY}T10:03:00.000Z`, endReason: 'hard', pattern: 'five', rounds: [{ top: 66, hits: 9, total: 9, passed: true }, { top: 67, hits: 8, total: 9, passed: true }], topMidi: 67, ...extra });
-const result = (rec, suggestion = null, suggestionDone = false, speechMidi = null) => drillResultView({ state: stateWith(), drillResult: { record: rec, suggestion, suggestionDone, speechMidi } });
+const result = (rec, suggestion = null, suggestionDone = false, speechMidi = null, extra = {}) => drillResultView({ state: stateWith(extra.state), drillResult: { record: rec, suggestion, suggestionDone, speechMidi, keyChoice: null, saved: false, ...extra.result } });
+const noVoice = { settings: { voice: null } };
+const voiceAt = midi => ({ settings: { voice: { ...voice, comfortableHighMidi: midi } } });
 
 test('the practice home offers the scale climb with its pattern and a start', () => {
   const html = home();
@@ -48,21 +50,45 @@ test('the drill screen is a stage the runner fills, with the ways out', () => {
   assert.ok(!html.includes('style="'));
 });
 
-test('the result tells the highest note passed, the rounds, why it ended, and offers the comfortable top', () => {
-  const html = result(record(), { kind: 'raise', midi: 70 });
-  for (const text of ['편하게 지나간 가장 높은 음', '2옥 솔', '통과한 판 2개', '힘들다고 알려 준 곳에서 마쳤어요', '편한 최고음을 여기(2옥 라♯)로 바꿀까요?']) assert.ok(html.includes(text), text);
+const BASIS = '곡 추천과 키 안내가 이 높이를 기준으로 해요.';
+
+test('with a comfortable top saved, the result tells the highest note passed and asks to raise it', () => {
+  const html = result(record({ topMidi: 70 }), { kind: 'raise', midi: 70 });
+  for (const text of ['<p class="eyebrow">편하게 지나간 가장 높은 음</p>', '2옥 라♯', '통과한 판 2개', '힘들다고 알려 준 곳에서 마쳤어요', '편한 최고음을 여기(2옥 라♯)로 바꿀까요?', BASIS]) assert.ok(html.includes(text), text);
   assert.match(html, /data-action="drill-high-yes"[^>]*>바꾸기/);
   assert.match(html, /data-action="drill-high-no"[^>]*>그대로 두기/);
-  assert.ok(!html.includes('data-id="male"'), 'a saved voice keeps its key');
-  const set = result(record(), { kind: 'set', midi: 67 });
-  assert.ok(set.includes('이 음(2옥 솔)을 편한 최고음으로 정할까요? 주로 부르는 키를 골라 주세요.'));
-  assert.match(set, /data-action="drill-high-yes" data-id="male"[^>]*>남자 키로 정하기/);
-  assert.match(set, /data-action="drill-high-yes" data-id="female"[^>]*>여자 키로 정하기/);
-  assert.match(set, /data-action="drill-high-no"[^>]*>그대로 두기/);
-  const lower = result(record(), { kind: 'lower', midi: 67 });
-  assert.ok(lower.includes('오늘은 2옥 솔까지 편했어요. 목 상태에 따라 날마다 달라질 수 있어요.'));
-  assert.ok(!lower.includes('drill-high-yes'));
+  assert.ok(!html.includes('drill-key'), 'a saved voice keeps its key');
   assert.ok(!result(record(), { kind: 'raise', midi: 70 }, true).includes('바꿀까요'), 'answered once');
+});
+
+test('a lower result than the saved top is asked about too', () => {
+  const lower = result(record(), { kind: 'lower', midi: 67 });
+  assert.ok(lower.includes('오늘은 2옥 솔까지 편했어요. 지금 편한 최고음(2옥 라)보다 낮아요. 이 높이로 바꿀까요?'));
+  assert.match(lower, /data-action="drill-high-yes"[^>]*>바꾸기/);
+  assert.ok(lower.includes(BASIS));
+});
+
+test('for someone without a top, the result is the test: the top it found, the key filled in, and one save', () => {
+  const set = result(record(), { kind: 'set', midi: 67 }, false, 45, { state: noVoice, result: { keyChoice: 'male' } });
+  for (const text of ['편한 최고음은 이 정도로 나왔어요', '2옥 솔', '진성으로 편하게 지나간 가장 높은 음이에요 · 통과한 판 2개', '주로 부르는 키', BASIS]) assert.ok(set.includes(text), text);
+  assert.ok(!set.includes('<p class="eyebrow">편하게 지나간 가장 높은 음</p>'));
+  assert.match(set, /data-action="drill-key" data-id="male" aria-pressed="true">남자 키</);
+  assert.match(set, /data-action="drill-key" data-id="female" aria-pressed="false">여자 키</);
+  assert.match(set, /data-action="drill-high-yes">저장하기</);
+  const unheard = result(record(), { kind: 'set', midi: 67 }, false, null, { state: noVoice });
+  assert.match(unheard, /data-action="drill-high-yes" disabled>저장하기</, 'no key, no save');
+  assert.match(unheard, /data-id="male" aria-pressed="false"/);
+});
+
+test('once saved the card says so, and the next step goes to the songs at this height', () => {
+  const saved = result(record(), { kind: 'set', midi: 67 }, true, 45, { state: voiceAt(67), result: { keyChoice: 'male', saved: true } });
+  assert.ok(saved.includes('저장했어요 ✓'));
+  assert.ok(!saved.includes('drill-high-yes'));
+  assert.match(saved, /data-action="songs">이 높이로 곡 고르기</);
+  assert.ok(saved.indexOf('data-action="songs"') < saved.indexOf('data-action="practice-home">다시 하기'), 'the next step comes first');
+  assert.match(result(record(), null, false, null, { state: voiceAt(67) }), /data-action="songs">이 높이로 곡 고르기</, 'already the same top');
+  assert.match(result(record(), { kind: 'lower', midi: 67 }), /data-action="songs">곡 고르러 가기</);
+  assert.ok(!result(record({ rounds: [{ top: 66, hits: 3, total: 9, passed: false }], topMidi: null })).includes('data-action="songs"'), 'nothing passed, no height to choose by');
 });
 
 test('the result says the speaking pitch the climb started from, when it was heard', () => {
