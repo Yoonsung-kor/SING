@@ -104,6 +104,30 @@ test('home shows at most one reminder card, each with a way to put it off', () =
   assert.doesNotMatch(homeWith({}), /나중에/);
 });
 
+const counted = { id: 'd1', kind: 'scale', day: '2026-12-02', startedAt: '2026-12-02T10:00:00.000Z', endedAt: '2026-12-02T10:03:00.000Z', endReason: 'limit', pattern: 'five', rounds: [{ top: 60, hits: 9, total: 9, passed: true }], topMidi: 60 };
+const savedVoice = { comfortableHighMidi: 60, voiceType: 'male', method: 'scale', updatedAt: '2026-12-02T10:04:00.000Z', basis: [] };
+const withGuide = extra => ({ ...defaultState(), ...extra, settings: { ...defaultState().settings, ...(extra.settings ?? {}) } });
+
+test('a new phone\'s home walks through the three first steps, the first one not done to be tapped', () => {
+  const html = homeWith({});
+  for (const text of ['처음 써 보기 · 0/3', '음계 오르내리기', '어디까지 편한지 알아봐요', '편한 최고음 저장하기', '음계 결과에서 [저장하기]를 누르면 돼요', '좋아하는 곡 담고 키 보기', '곡을 담으면 내 높이에 맞는 키를 알려 줘요']) assert.ok(html.includes(text), text);
+  assert.equal(html.match(/>하러 가기</g).length, 1);
+  assert.match(html, /data-action="begin"[^>]*>하러 가기</);
+  assert.ok(!html.includes('오늘은 이렇게 연습해요'), 'the same three steps are not listed twice');
+  assert.ok(html.indexOf('guide-card') < html.indexOf('lesson-cover'), 'under the greeting, before the practice');
+});
+
+test('the guide moves on with the records and goes away when all three are done, or in the demo', () => {
+  const two = homeWith({ state: withGuide({ drills: [counted], settings: { voice: savedVoice } }) });
+  assert.ok(two.includes('처음 써 보기 · 2/3'));
+  assert.match(two, /data-action="songs"[^>]*>하러 가기</);
+  assert.equal((two.match(/>하러 가기</g) ?? []).length, 1);
+  const all = homeWith({ state: withGuide({ drills: [counted], settings: { voice: savedVoice }, songs: [{ id: 's1', title: '곡', artist: '가수' }] }) });
+  assert.ok(!all.includes('guide-card') && all.includes('오늘은 이렇게 연습해요'));
+  const demo = homeWith({ demo: true });
+  assert.ok(!demo.includes('guide-card') && demo.includes('오늘은 이렇게 연습해요'));
+});
+
 test('the feedback link sits at the bottom of home only when there is a survey', () => {
   assert.match(homeWith({ feedbackUrl: 'https://forms.gle/x' }), /data-action="feedback-open"[^>]*>의견 남기기</);
   assert.doesNotMatch(homeWith({}), /의견 남기기/);

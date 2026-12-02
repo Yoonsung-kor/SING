@@ -94,6 +94,12 @@ test('the climb exists before the speaking voice is listened to, so leaving or p
   assert.ok(!source.includes('drillVoiceType'), 'the voice is heard, not chosen');
 });
 
+test('changing the top by hand from its card saves only the top, never the songs it came from again', () => {
+  const source = readFileSync('src/app.js', 'utf8');
+  assert.match(source, /action === 'voice-edit'[\s\S]{0,200}direct: true[\s\S]{0,200}navigate\('voice-manual'\)/);
+  assert.match(source, /onboarding\.direct \|\| !onboarding\.picks\.length[\s\S]{0,200}commitManual/);
+});
+
 test('leaving the drill screen, hiding the page or closing it ends the drill as left', () => {
   const source = readFileSync('src/app.js', 'utf8');
   assert.match(source, /visibilitychange[\s\S]{0,200}finishDrill\('left'\)/);

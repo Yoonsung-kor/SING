@@ -122,12 +122,13 @@ export function voiceResultView(v) {
 export function voiceManualView(v) {
   const o = v.onboarding;
   const m = o.manualMidi;
-  const back = o.picks.length ? 'voice-begin' : 'voice-intro';
+  // Changed by hand from the songs' card: back to the songs.
+  const back = o.direct ? 'songs' : o.picks.length ? 'voice-begin' : 'voice-intro';
   return `<div class="narrow voice-manual"><button class="back-button" data-action="${back}">‹ 돌아가기</button><div class="lesson-header"><h1>편하게 내는 최고음을 골라 주세요</h1><p>진성으로 불러도 편한 가장 높은 음이에요. 대략이어도 괜찮아요.</p></div>${voiceTypePicker(o)}<section class="surface voice-staff">${listenStaff(m)}<div class="voice-stepper"><button class="button secondary small" data-action="voice-step" data-id="-1"${m <= RANGE_BOUNDS.min ? ' disabled' : ''} aria-label="반음 내리기">−</button><strong class="voice-note">${e(noteLabel(m))}</strong><button class="button secondary small" data-action="voice-step" data-id="1"${m >= RANGE_BOUNDS.max ? ' disabled' : ''} aria-label="반음 올리기">＋</button></div></section><div class="action-row"><button class="button" data-action="voice-manual-save"${o.voiceType && !v.busy ? '' : ' disabled'}>저장</button></div></div>`;
 }
 
 export function voiceCard(state) {
   const voice = state.settings.voice;
   if (!voice) return '<button class="voice-card empty" data-action="voice-start"><span><strong>내 음역 알려주기</strong><small>자신 있는 곡 몇 개로 실력에 맞는 추천을 받아요</small></span><span class="chevron" aria-hidden="true">›</span></button>';
-  return `<div class="voice-card"><span><small>편하게 내는 최고음</small><strong>${e(noteLabel(voice.comfortableHighMidi))}</strong></span><button class="text-button" data-action="voice-start">다시 고르기</button></div>`;
+  return `<div class="voice-card"><span><small>편하게 내는 최고음</small><strong>${e(noteLabel(voice.comfortableHighMidi))}</strong></span><span class="voice-card-actions"><button class="text-button" data-action="voice-edit">직접 바꾸기</button><button class="text-button" data-action="voice-start">다시 고르기</button></span></div>`;
 }

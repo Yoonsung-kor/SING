@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { DRILL, PATTERNS, scaleStartTop, speechPitch, speechStartTop, roundTargets, roundFits, judgeRound, startClimb, nextClimb, endClimb, climbTop, scaleRecord, validateDrill, drillCounts, painToday, topSuggestion } from '../src/drill.js';
+import { DRILL, PATTERNS, scaleStartTop, speechPitch, speechStartTop, keyFromSpeech, roundTargets, roundFits, judgeRound, startClimb, nextClimb, endClimb, climbTop, scaleRecord, validateDrill, drillCounts, painToday, topSuggestion } from '../src/drill.js';
 import { sing } from './helpers/frames.mjs';
 
 test('the tunables and patterns are the spec\'s values', () => {
@@ -34,6 +34,15 @@ test('the speaking pitch is the middle of its readings, rounded; too few reading
   assert.equal(speechPitch([44, 45, 46, 47, 60].flatMap(midi => [midi, midi, midi])), 46, 'a few high words do not move it');
   assert.equal(speechPitch([...Array(14).fill(45), ...Array(20).fill(null)]), null, 'fourteen readings with a pitch are too few');
   assert.equal(speechPitch([]), null);
+});
+
+test('the key one mostly sings in is guessed from the speaking pitch, below E3 the lower one', () => {
+  assert.equal(keyFromSpeech(45), 'male');
+  assert.equal(keyFromSpeech(51), 'male');
+  assert.equal(keyFromSpeech(52), 'female');
+  assert.equal(keyFromSpeech(57), 'female');
+  assert.equal(keyFromSpeech(null), null);
+  assert.equal(keyFromSpeech(undefined), null);
 });
 
 test('the first round starts two semitones above the speaking pitch', () => {
