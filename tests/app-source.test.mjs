@@ -27,8 +27,7 @@ test('the karaoke recording is never saved: it never reaches persist() or the st
   for (const line of calls) assert.ok(!/karaokeTake|karaokeRecorder|decoded/.test(line), line.trim());
 });
 
-test('recording in the app stays behind ?record until it is checked at a karaoke room, and stops when the screen is left', () => {
-  assert.match(app, /new URLSearchParams\(location\.search\)\.has\('record'\)/);
+test('recording in the app stops when the screen is left', () => {
   assert.match(app, /document\.hidden && karaokeRecorder/);
   // Leaving the song screen or the page lets go of the microphone.
   assert.match(app.slice(app.indexOf('function stopSongPlayer'), app.indexOf('function dropSinging')), /discardKaraokeRecording\(\)/);
@@ -98,6 +97,14 @@ test('changing the top by hand from its card saves only the top, never the songs
   const source = readFileSync('src/app.js', 'utf8');
   assert.match(source, /action === 'voice-edit'[\s\S]{0,200}direct: true[\s\S]{0,200}navigate\('voice-manual'\)/);
   assert.match(source, /onboarding\.direct \|\| !onboarding\.picks\.length[\s\S]{0,200}commitManual/);
+});
+
+test('recording in the app is for everyone, and the three timed starts count 3-2-1 first', () => {
+  const source = readFileSync('src/app.js', 'utf8');
+  assert.ok(!source.includes('RECORD_IN_APP') && !source.includes('recordInApp'));
+  assert.match(source, /async function startScale\(\)[\s\S]{0,2200}countdown\(/, 'before the first piano round');
+  assert.match(source, /async function startKaraokeRecording\(\)[\s\S]{0,900}countdown\(/, 'before recording in the app');
+  assert.match(source, /action === 'media-sing-start'[\s\S]{0,900}countdown\(/, 'before singing along');
 });
 
 test('leaving the drill screen, hiding the page or closing it ends the drill as left', () => {

@@ -352,11 +352,29 @@ test('karaoke report: no first-line question without lyric times, a first voice,
   assert.ok(!page(withVoice, singLines, { karaokeAudio: false }).includes('첫 소절'), 'nothing to listen to');
 });
 
-test('karaoke mode: recording in the app is offered only when it is switched on, after the file button', () => {
-  assert.ok(!karaokePage(null, { panel: 'karaoke' }).includes('media-karaoke-record'));
-  const panel = karaokePage(null, { panel: 'karaoke', recordInApp: true });
+test('karaoke mode: recording in the app is offered to everyone, after the file button', () => {
+  const panel = karaokePage(null, { panel: 'karaoke' });
   assert.match(panel, /data-action="media-karaoke-record"[^>]*>여기서 녹음하기/);
   assert.ok(panel.indexOf('data-action="media-karaoke-file"') < panel.indexOf('data-action="media-karaoke-record"'), 'the file comes first');
+});
+
+test('karaoke mode: a 3-2-1 before recording in the app starts, with nothing else to press meanwhile', () => {
+  for (const panel of ['karaoke', null]) {
+    const html = karaokePage({ status: 'countdown', n: 2 }, { panel });
+    assert.match(html, /<p class="countdown"[^>]*>2<\/p>/, String(panel));
+    assert.ok(html.includes('곧 녹음을 시작해요'));
+    assert.ok(!html.includes('data-action="media-karaoke-record"') && !html.includes('data-action="media-karaoke-file"'));
+  }
+});
+
+test('sing-along: a 3-2-1 before the song plays and the microphone listens', () => {
+  const ready = songWith({ mv: audioEntry, sections: twoSections });
+  for (const panel of ['sing', null]) {
+    const html = songMediaBelow(ready, ui({ panel, singCount: 3 }), singLines);
+    assert.match(html, /<p class="countdown"[^>]*>3<\/p>/, String(panel));
+    assert.ok(html.includes('곧 노래가 나와요'));
+    assert.ok(!html.includes('data-action="media-sing-start"') && !html.includes('data-action="media-sing-open"'));
+  }
 });
 
 test('karaoke mode: while recording, the time heard and the stop button stay whatever panel is open', () => {
