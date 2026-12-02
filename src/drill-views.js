@@ -19,18 +19,16 @@ const endWords = (reason, pattern) => ({
   left: '중간에 나갔어요',
 }[reason] ?? '');
 
-/** The practice home: the scale climb, or the voice to choose first, or a day of rest after pain. */
+/** The practice home: the scale climb (it starts from the speaking voice), or a day of rest after pain. */
 export function practiceHomeView(v) {
   const today = v.today ?? localDay();
-  const voiceKnown = Number.isInteger(v.state.settings?.voice?.comfortableHighMidi) || Boolean(v.drillVoiceType);
   const pattern = PATTERNS[v.drillPattern] ? v.drillPattern : 'five';
   const error = v.error ? `<div class="error-box" role="alert">${e(v.error)}</div>` : '';
   const demo = v.demo ? '<p class="subtle">체험 모드에서도 연습은 마이크를 써요. 기록은 남지 않아요.</p>' : '';
   let action;
   if (painToday(v.state, today)) action = '<p class="hint">오늘은 불편하다고 알려 주셨어요. 목소리를 쉬어 가요.</p>';
-  else if (!voiceKnown) action = `<p class="drill-ask">먼저 목소리 높이를 골라 주세요.</p><div class="action-row">${button('낮은 목소리', 'drill-voice', { id: 'male', cls: 'secondary' })}${button('높은 목소리', 'drill-voice', { id: 'female', cls: 'secondary' })}</div>`;
   else action = `<div class="drill-patterns" role="group" aria-label="음계 길이">${Object.keys(PATTERNS).map(name => button(PATTERN_NAMES[name], 'drill-pattern', { id: name, cls: `secondary small${name === pattern ? ' on' : ''}`, pressed: name === pattern })).join('')}</div>${button('시작', 'drill-scale')}`;
-  return `<div class="narrow">${back('오늘의 연습', 'home')}<div class="lesson-header"><h1>오늘의 음정 연습</h1><p>피아노를 듣고 따라 부르면, 내 음이 바로 그려져요.</p></div>${error}${demo}<section class="surface drill-card"><h2>음계 오르내리기</h2><p>도레미파솔파미레도를 따라 하며 반음씩 올라가요. 어디까지 편한지 알 수 있어요.</p>${action}</section></div>`;
+  return `<div class="narrow">${back('오늘의 연습', 'home')}<div class="lesson-header"><h1>오늘의 음정 연습</h1><p>피아노를 듣고 따라 부르면, 내 음이 바로 그려져요.</p></div>${error}${demo}<section class="surface drill-card"><h2>음계 오르내리기</h2><p>먼저 '안녕하세요'로 말할 때 높이를 재고, 거기서부터 도레미파솔파미레도를 따라 하며 반음씩 올라가요.</p>${action}</section></div>`;
 }
 
 /** The drill page: the runner draws the round in #drill-stage; the buttons stay. */
@@ -43,19 +41,23 @@ function suggestionBlock(suggestion) {
   if (!suggestion) return '';
   const name = e(koreanNote(suggestion.midi));
   if (suggestion.kind === 'lower') return `<p class="subtle">오늘은 ${name}까지 편했어요. 목 상태에 따라 날마다 달라질 수 있어요.</p>`;
-  const ask = suggestion.kind === 'set' ? `이 음(${name})을 편한 최고음으로 정할까요?` : `편한 최고음을 여기(${name})로 바꿀까요?`;
-  return `<div class="suggest-card"><p>${ask}</p><div class="action-row">${button(suggestion.kind === 'set' ? '정하기' : '바꾸기', 'drill-high-yes', { cls: 'small' })}<button class="text-button" data-action="drill-high-no">그대로 두기</button></div></div>`;
+  // Setting a first comfortable top also needs the key one mostly sings in, as the voice step asks it.
+  const ask = suggestion.kind === 'set' ? `이 음(${name})을 편한 최고음으로 정할까요? 주로 부르는 키를 골라 주세요.` : `편한 최고음을 여기(${name})로 바꿀까요?`;
+  const yes = suggestion.kind === 'set'
+    ? `${button('남자 키로 정하기', 'drill-high-yes', { id: 'male', cls: 'small' })}${button('여자 키로 정하기', 'drill-high-yes', { id: 'female', cls: 'small' })}`
+    : button('바꾸기', 'drill-high-yes', { cls: 'small' });
+  return `<div class="suggest-card"><p>${ask}</p><div class="action-row">${yes}<button class="text-button" data-action="drill-high-no">그대로 두기</button></div></div>`;
 }
 
-/** The result: the highest round passed, how many, why it ended, and what to do with the comfortable top. */
+/** The result: the highest round passed, how many, why it ended, where it started, and what to do with the comfortable top. */
 export function drillResultView(v) {
-  const { record, suggestion = null, suggestionDone = false } = v.drillResult ?? {};
+  const { record, suggestion = null, suggestionDone = false, speechMidi = null } = v.drillResult ?? {};
   if (!record) return `<div class="narrow">${back('오늘의 음정 연습', 'practice-home')}</div>`;
   const passed = record.rounds.filter(round => round.passed).length;
   const top = Number.isInteger(record.topMidi)
     ? `<p class="eyebrow">편하게 지나간 가장 높은 음</p><p class="drill-top">${e(koreanNote(record.topMidi))}</p><p>통과한 판 ${passed}개</p>`
     : '<p>이번엔 통과한 판이 없어요. 목을 풀고 다시 해 봐요.</p>';
-  return `<div class="narrow">${back('오늘의 음정 연습', 'practice-home')}<div class="lesson-header"><h1>음계 오르내리기</h1><p>${e(endWords(record.endReason, record.pattern))}</p></div><section class="surface drill-result">${top}${suggestionDone ? '' : suggestionBlock(suggestion)}</section><div class="action-row">${button('다시 하기', 'practice-home', { cls: 'secondary' })}${button('기록 보기', 'history', { cls: 'quiet' })}</div></div>`;
+  return `<div class="narrow">${back('오늘의 음정 연습', 'practice-home')}<div class="lesson-header"><h1>음계 오르내리기</h1><p>${e(endWords(record.endReason, record.pattern))}</p></div><section class="surface drill-result">${top}${Number.isInteger(speechMidi) ? `<p class="subtle">말소리 높이 ${e(koreanNote(speechMidi))}에서 시작했어요</p>` : ''}${suggestionDone ? '' : suggestionBlock(suggestion)}</section><div class="action-row">${button('다시 하기', 'practice-home', { cls: 'secondary' })}${button('기록 보기', 'history', { cls: 'quiet' })}</div></div>`;
 }
 
 /** A practice's line in the records. */

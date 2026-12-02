@@ -6,9 +6,10 @@ import { fileProblem, decodeToMono } from './karaoke-file.js';
 import { runAnalysis } from './analysis-client.js';
 import { createKaraokeRecorder } from './karaoke-recorder.js';
 import { localDay, addActivity, retireDraft } from './lesson.js';
-import { DRILL, PATTERNS, scaleStartTop, roundTargets, judgeRound, startClimb, nextClimb, endClimb, scaleRecord, drillCounts, painToday, topSuggestion } from './drill.js';
+import { DRILL, PATTERNS, scaleStartTop, speechPitch, speechStartTop, roundTargets, judgeRound, startClimb, nextClimb, endClimb, scaleRecord, drillCounts, painToday, topSuggestion } from './drill.js';
 import { createDrillRunner } from './drill-runner.js';
 import { roundLine } from './drill-views.js';
+import { koreanNote } from './notes.js';
 import { defaultState, openStore } from './storage.js';
 import { AudioEngine, microphoneError } from './audio.js';
 import { renderView, pageNotice } from './views.js';
@@ -90,7 +91,7 @@ let drillRunner = null;
 let drillClimb = null;
 let drillStartedAt = null;
 let drillPattern = 'five';
-let drillVoiceType = null;
+let drillSpeech = null;
 let drillResult = null;
 let busy = false;
 let demo = false;
@@ -174,7 +175,7 @@ function render(focus = false) {
   const nudge = initialized && !demo && page === 'home'
     ? nextNudge(state, { today: localDay(), now: Date.now(), standalone: isStandalone({ matchMedia: query => window.matchMedia(query), standalone: navigator.standalone }), hasFeedbackUrl: Boolean(appConfig.feedbackUrl) })
     : null;
-  const v = { page, state, session, busy, demo, error, storageError, songQuery, songDraft, songError, selectedSongId, selectedPlaylistId, playlistDraft, playlistError, recLoading, recError, onboarding, loading: !initialized && !demo, songUi: { ...songUi, consent: hasCurrentConsent(state.settings), comfortHigh: state.settings.voice?.comfortableHighMidi ?? null, karaokeAudio: Boolean(karaokeTake?.samples), recordInApp: RECORD_IN_APP }, lyricsLines: songLyrics.get(selectedSongId) ?? null, learnColumnId, today: localDay(), drillPattern, drillVoiceType, drillResult, serverWaking, inviteError, outsideUrl, nudge, feedbackUrl: appConfig.feedbackUrl, installHelp };
+  const v = { page, state, session, busy, demo, error, storageError, songQuery, songDraft, songError, selectedSongId, selectedPlaylistId, playlistDraft, playlistError, recLoading, recError, onboarding, loading: !initialized && !demo, songUi: { ...songUi, consent: hasCurrentConsent(state.settings), comfortHigh: state.settings.voice?.comfortableHighMidi ?? null, karaokeAudio: Boolean(karaokeTake?.samples), recordInApp: RECORD_IN_APP }, lyricsLines: songLyrics.get(selectedSongId) ?? null, learnColumnId, today: localDay(), drillPattern, drillResult, serverWaking, inviteError, outsideUrl, nudge, feedbackUrl: appConfig.feedbackUrl, installHelp };
   // While a song's player is mounted, only the parts around it are redrawn: moving an iframe would reload the video.
   if (!focus && page === 'song-detail' && playerFor === selectedSongId && document.querySelector('#song-player-slot')) {
     const parts = songDetailParts(v);
@@ -1190,15 +1191,21 @@ const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
 // How long a judged round stays on screen before the next one.
 const ROUND_PAUSE_MS = 1800;
 
-/** The scale climb: open the microphone, then round after round until it ends or the singer stops it. */
+const SPEAK_FIRST = "평소 말하듯 '안녕하세요'를 두 번 말해 주세요";
+const SPEAK_AGAIN = "말소리가 잘 안 들렸어요. 한 번 더 '안녕하세요'라고 말해 주세요.";
+const SPEAK_NONE = '말소리가 잘 안 들렸어요. 조용한 곳에서 다시 시작해 주세요.';
+const SPEECH_SHOWN_MS = 1500;
+
+/**
+ * The scale climb: open the microphone, hear where the speaking voice sits (twice at most), start two semitones above
+ * it (or, unheard, under the comfortable top), then round after round until it ends or the singer stops it. The climb
+ * exists from the start, so the ways out work while the voice is listened to.
+ */
 async function startScale() {
   if (busy || drillRunner) return;
-  const today = localDay();
-  const top = scaleStartTop(state.settings.voice, drillVoiceType);
-  if (top === null || painToday(state, today)) return render();
-  // A first round the piano cannot play moves inside its notes.
-  const lowestTop = DRILL.minMidi + Math.max(...PATTERNS[drillPattern].offsets);
-  drillClimb = startClimb(Math.max(lowestTop, Math.min(DRILL.maxMidi, top)), drillPattern);
+  if (painToday(state, localDay())) return render();
+  drillClimb = startClimb(null, drillPattern);
+  drillSpeech = null;
   drillStartedAt = new Date();
   drillResult = null;
   navigate('drill');
@@ -1214,6 +1221,35 @@ async function startScale() {
     error = microphoneError(err);
     return render();
   }
+  let readings = await runner.listenSpeech(SPEAK_FIRST);
+  if (!readings || drillRunner !== runner) return;
+  let speech = speechPitch(readings);
+  if (speech === null) {
+    readings = await runner.listenSpeech(SPEAK_AGAIN);
+    if (!readings || drillRunner !== runner) return;
+    speech = speechPitch(readings);
+  }
+  let top;
+  if (speech !== null) {
+    drillSpeech = speech;
+    top = speechStartTop(speech, drillClimb.pattern);
+    runner.tell(`말할 때 높이는 ${koreanNote(speech)}예요. 여기서 시작할게요.`);
+    await wait(SPEECH_SHOWN_MS);
+    if (drillRunner !== runner) return;
+  } else {
+    top = scaleStartTop(state.settings.voice);
+    if (top === null) {
+      runner.stop();
+      drillRunner = null;
+      drillClimb = null;
+      navigate('practice-home');
+      error = SPEAK_NONE;
+      return render();
+    }
+  }
+  // A first round the piano cannot play moves inside its notes.
+  const lowestTop = DRILL.minMidi + Math.max(...PATTERNS[drillClimb.pattern].offsets);
+  drillClimb = { ...drillClimb, top: Math.max(lowestTop, Math.min(DRILL.maxMidi, top)) };
   while (drillRunner === runner && drillClimb.status === 'running') {
     const targets = roundTargets(drillClimb.top, drillClimb.pattern);
     const frames = await runner.runRound(targets);
@@ -1246,17 +1282,20 @@ async function finishDrill(reason) {
   }
   if (page !== 'drill') return;
   if (!keep) return navigate('practice-home');
-  drillResult = { record, suggestion: topSuggestion(state.settings.voice, record.topMidi), suggestionDone: false };
+  drillResult = { record, suggestion: topSuggestion(state.settings.voice, record.topMidi), suggestionDone: false, speechMidi: drillSpeech };
   navigate('drill-result');
 }
 
-/** The result's question about the comfortable top: set or raise it only when asked, kept as measured by the scale. */
-async function answerTop(accept) {
+/**
+ * The result's question about the comfortable top: set or raise it only when asked, kept as measured by the scale. A
+ * first one comes with the key the singer chose on the card.
+ */
+async function answerTop(accept, voiceType = null) {
   if (!drillResult || drillResult.suggestionDone) return;
   const { suggestion } = drillResult;
   if (accept && suggestion && suggestion.kind !== 'lower') {
     const old = state.settings.voice;
-    const voice = { ...(old ?? { basis: [] }), comfortableHighMidi: suggestion.midi, voiceType: old?.voiceType ?? drillVoiceType, method: 'scale', updatedAt: new Date().toISOString() };
+    const voice = { ...(old ?? { basis: [] }), comfortableHighMidi: suggestion.midi, voiceType: old?.voiceType ?? voiceType, method: 'scale', updatedAt: new Date().toISOString() };
     try { validateVoice(voice); } catch { return toast('편한 최고음을 바꾸지 못했어요.'); }
     if (!(await persist({ ...state, settings: { ...state.settings, voice } }))) return;
     toast(old ? '편한 최고음을 바꿨어요.' : '편한 최고음을 정했어요.');
@@ -1757,11 +1796,10 @@ async function handle(action, id) {
   if (action === 'begin') { if (!initialized && !demo) return toast('저장소가 준비되지 않았어요. 체험 모드를 먼저 둘러볼 수 있어요.'); return navigate((state.drills ?? []).some(d => d.day === localDay()) ? 'practice-home' : 'check'); }
   if (action === 'well' || action === 'practice-home') return navigate('practice-home');
   if (action === 'drill-pattern' && Object.hasOwn(PATTERNS, id)) { drillPattern = id; return render(); }
-  if (action === 'drill-voice' && ['male', 'female'].includes(id)) { drillVoiceType = id; return render(); }
   if (action === 'drill-scale') return startScale();
   if (action === 'drill-leave' && !drillRunner) return navigate('practice-home');
   if (['drill-hard', 'drill-pain', 'drill-leave'].includes(action)) return finishDrill({ 'drill-hard': 'hard', 'drill-pain': 'pain', 'drill-leave': 'left' }[action]);
-  if (action === 'drill-high-yes' || action === 'drill-high-no') return answerTop(action === 'drill-high-yes');
+  if (action === 'drill-high-yes' || action === 'drill-high-no') return answerTop(action === 'drill-high-yes', ['male', 'female'].includes(id) ? id : null);
   if (action === 'rest') return navigate('rest');
   if (action === 'learn-complete') return recordActivity('learn');
   if (action === 'learn-column') { learnColumnId = id; return render(true); }
