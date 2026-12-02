@@ -16,6 +16,10 @@ const withState = ({ finished = 0, unfinished = 0, songs = 0, playlists = 0, set
     settings: { ...base.settings, ...settings },
   };
 };
+const VOICE = { comfortableHighMidi: 60, voiceType: 'male', method: 'scale', updatedAt: '2026-11-20T01:00:00.000Z', basis: [] };
+const hitDrill = { id: 'g', kind: 'scale', day: '2026-11-20', startedAt: '2026-11-20T01:00:00.000Z', endedAt: '2026-11-20T01:02:00.000Z', endReason: 'limit', pattern: 'five', rounds: [{ top: 60, hits: 8, total: 9, passed: true }], topMidi: 60 };
+// The three first steps done: a practice with a note hit, a comfortable top, a song.
+const guided = (settings = {}, extra = {}) => ({ ...withState({ songs: 1, settings: { voice: VOICE, ...settings }, ...extra }), drills: [hitDrill] });
 const at = (state, extra = {}) => nextNudge(state, { today: '2026-11-20', now: NOW, standalone: false, hasFeedbackUrl: true, ...extra });
 
 test('the usage summary counts finished practice, songs and playlists', () => {
@@ -30,13 +34,13 @@ test('the survey link carries the summary where the form asks for it', () => {
   assert.equal(feedbackLink(null, '음정 연습 3회'), null);
 });
 
-test('the feedback card comes on the second day, or after a hum and a song', () => {
-  assert.equal(at(withState({ settings: { installNudgeAt: ago(1), openDays: ['2026-11-19'] } })), 'feedback');
-  assert.equal(at(withState({ finished: 1, songs: 1, settings: { installNudgeAt: ago(1) } })), 'feedback');
-  assert.equal(at(withState({ finished: 1, settings: { installNudgeAt: ago(1), openDays: ['2026-11-20'] } })), null, 'first day, no song yet');
-  assert.equal(at(withState({ finished: 1, songs: 1, settings: { installNudgeAt: ago(1) } }), { hasFeedbackUrl: false }), null, 'no survey');
-  assert.equal(at(withState({ finished: 1, songs: 1, settings: { installNudgeAt: ago(1), feedbackNudgeAt: ago(1) } })), null, 'put off once');
-  assert.equal(at(withState({ finished: 1, songs: 1, settings: { installNudgeAt: ago(1), feedbackAt: ago(3) } })), null, 'already answered');
+test('the feedback card comes once the three first steps are done, in the guide\'s place', () => {
+  assert.equal(at(guided({ installNudgeAt: ago(1) })), 'feedback');
+  assert.equal(at(withState({ settings: { installNudgeAt: ago(1), openDays: ['2026-11-18', '2026-11-19'] } })), null, 'days alone are not enough');
+  assert.equal(at({ ...withState({ songs: 1, settings: { installNudgeAt: ago(1) } }), drills: [hitDrill] }), null, 'the top not saved yet');
+  assert.equal(at(guided({ installNudgeAt: ago(1) }), { hasFeedbackUrl: false }), null, 'no survey');
+  assert.equal(at(guided({ installNudgeAt: ago(1), feedbackNudgeAt: ago(1) })), null, 'put off once');
+  assert.equal(at(guided({ installNudgeAt: ago(1), feedbackAt: ago(3) })), null, 'already answered');
 });
 
 test('the home-screen card shows until it is added or put off', () => {
@@ -57,8 +61,9 @@ test('the backup card comes with something worth keeping, then every two weeks',
 });
 
 test('one card at a time, the survey first', () => {
-  assert.equal(at(withState({ finished: 2, songs: 3, settings: { openDays: ['2026-11-18', '2026-11-19'] } })), 'feedback');
-  assert.equal(at(withState({ finished: 2, songs: 3, settings: { feedbackAt: ago(1) } })), 'install');
+  assert.equal(at(guided()), 'feedback');
+  assert.equal(at(guided({ feedbackAt: ago(1) })), 'install');
+  assert.equal(at(withState()), 'install', 'while the guide shows, the home-screen card may');
 });
 
 test('adding to the home screen: the iPhone words say its home-screen app asks for the invite once more', () => {
@@ -83,9 +88,9 @@ test('the survey tag: four characters made from the device number, the same ever
 test('practice counts finished humming lessons and drills with a note hit', () => {
   const round = hits => ({ top: 66, hits, total: 9, passed: hits >= 7 });
   const drill = (id, hits) => ({ id, kind: 'scale', day: '2026-11-20', startedAt: '2026-11-20T01:00:00.000Z', endedAt: '2026-11-20T01:02:00.000Z', endReason: 'hard', pattern: 'five', rounds: [round(hits)], topMidi: null });
-  const state = { ...withState({ finished: 1, songs: 1, settings: { installNudgeAt: ago(1) } }), drills: [drill('a', 4), drill('b', 0)] };
+  const state = { ...withState({ finished: 1, songs: 1, settings: { installNudgeAt: ago(1), voice: VOICE } }), drills: [drill('a', 4), drill('b', 0)] };
   assert.ok(usageSummary(state).startsWith('음정 연습 2회 · '));
   assert.equal(at(state), 'feedback');
-  const onlySilent = { ...withState({ songs: 1, settings: { installNudgeAt: ago(1) } }), drills: [drill('b', 0)] };
+  const onlySilent = { ...withState({ songs: 1, settings: { installNudgeAt: ago(1), voice: VOICE } }), drills: [drill('b', 0)] };
   assert.equal(at(onlySilent), null, 'a silent drill is no practice yet');
 });

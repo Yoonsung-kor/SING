@@ -26,7 +26,9 @@ export function practiceHomeView(v) {
   const error = v.error ? `<div class="error-box" role="alert">${e(v.error)}</div>` : '';
   const demo = v.demo ? '<p class="subtle">체험 모드에서도 연습은 마이크를 써요. 기록은 남지 않아요.</p>' : '';
   let action;
-  if (painToday(v.state, today)) action = '<p class="hint">오늘은 불편하다고 알려 주셨어요. 목소리를 쉬어 가요.</p>';
+  // A pain tapped by mistake can be taken back (only a practice's pain: old humming lessons cannot end in one any more).
+  const undo = (v.state.drills ?? []).some(drill => drill.day === today && drill.endReason === 'pain') ? button('잘못 눌렀어요', 'drill-pain-undo', { cls: 'secondary small' }) : '';
+  if (painToday(v.state, today)) action = `<p class="hint">오늘은 불편하다고 알려 주셨어요. 목소리를 쉬어 가요.</p>${undo}`;
   else action = `<div class="drill-patterns" role="group" aria-label="음계 길이">${Object.keys(PATTERNS).map(name => button(PATTERN_NAMES[name], 'drill-pattern', { id: name, cls: `secondary small${name === pattern ? ' on' : ''}`, pressed: name === pattern })).join('')}</div>${button('시작', 'drill-scale')}`;
   return `<div class="narrow">${back('오늘의 연습', 'home')}<div class="lesson-header"><h1>오늘의 음정 연습</h1><p>피아노를 듣고 따라 부르면, 내 음이 바로 그려져요.</p></div>${error}${demo}<section class="surface drill-card"><h2>음계 오르내리기</h2><p>먼저 '안녕하세요'로 말할 때 높이를 재고, 거기서부터 도레미파솔파미레도를 따라 하며 반음씩 올라가요.</p>${action}</section></div>`;
 }
@@ -73,7 +75,7 @@ export function drillResultView(v) {
   const currentTop = v.state?.settings?.voice?.comfortableHighMidi ?? null;
   const card = saved ? '<p class="drill-saved">저장했어요 ✓</p>' : suggestionDone ? '' : suggestionBlock(suggestion, { keyChoice, currentTop });
   const next = reached ? button(currentTop === record.topMidi ? '이 높이로 곡 고르기' : '곡 고르러 가기', 'songs', { cls: 'drill-next' }) : '';
-  return `<div class="narrow">${back('오늘의 음정 연습', 'practice-home')}<div class="lesson-header"><h1>음계 오르내리기</h1><p>${e(endWords(record.endReason, record.pattern))}</p></div><section class="surface drill-result">${top}${Number.isInteger(speechMidi) ? `<p class="subtle">말소리 높이 ${e(koreanNote(speechMidi))}에서 시작했어요</p>` : ''}${card}</section><div class="action-row">${next}${button('다시 하기', 'practice-home', { cls: 'secondary' })}${button('기록 보기', 'history', { cls: 'quiet' })}</div></div>`;
+  return `<div class="narrow">${back('오늘의 음정 연습', 'practice-home')}<div class="lesson-header"><h1>음계 오르내리기</h1><p>${e(endWords(record.endReason, record.pattern))}</p></div><section class="surface drill-result">${top}${Number.isInteger(speechMidi) ? `<p class="subtle">말소리 높이 ${e(koreanNote(speechMidi))}에서 시작했어요</p>` : ''}${card}</section><div class="action-row">${next}${record.endReason === 'pain' ? button('잘못 눌렀어요', 'drill-pain-undo', { cls: 'secondary' }) : ''}${button('다시 하기', 'practice-home', { cls: 'secondary' })}${button('기록 보기', 'history', { cls: 'quiet' })}</div></div>`;
 }
 
 /** A practice's line in the records. */

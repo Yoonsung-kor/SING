@@ -6,7 +6,7 @@ import { fileProblem, decodeToMono } from './karaoke-file.js';
 import { runAnalysis } from './analysis-client.js';
 import { createKaraokeRecorder } from './karaoke-recorder.js';
 import { localDay, addActivity, retireDraft } from './lesson.js';
-import { DRILL, PATTERNS, scaleStartTop, speechPitch, speechStartTop, keyFromSpeech, roundTargets, judgeRound, startClimb, nextClimb, endClimb, scaleRecord, drillCounts, painToday, topSuggestion } from './drill.js';
+import { DRILL, PATTERNS, scaleStartTop, speechPitch, speechStartTop, keyFromSpeech, roundTargets, judgeRound, startClimb, nextClimb, endClimb, scaleRecord, drillCounts, painToday, topSuggestion, undoPain } from './drill.js';
 import { createDrillRunner } from './drill-runner.js';
 import { roundLine } from './drill-views.js';
 import { koreanNote } from './notes.js';
@@ -1191,6 +1191,15 @@ const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
 // How long a judged round stays on screen before the next one.
 const ROUND_PAUSE_MS = 1800;
 
+/** "잘못 눌렀어요": today's pain is taken back, so practice opens again. */
+async function undoPainToday() {
+  if (drillRunner) return;
+  if (!(await persist({ ...state, drills: undoPain(state.drills ?? [], localDay()) }))) return;
+  drillResult = null;
+  navigate('practice-home');
+  toast('다시 연습할 수 있어요.');
+}
+
 const SPEAK_FIRST = "평소 말하듯 '안녕하세요'를 두 번 말해 주세요";
 const SPEAK_AGAIN = "말소리가 잘 안 들렸어요. 한 번 더 '안녕하세요'라고 말해 주세요.";
 const SPEAK_NONE = '말소리가 잘 안 들렸어요. 조용한 곳에서 다시 시작해 주세요.';
@@ -1805,6 +1814,7 @@ async function handle(action, id) {
   if (action === 'well' || action === 'practice-home') return navigate('practice-home');
   if (action === 'drill-pattern' && Object.hasOwn(PATTERNS, id)) { drillPattern = id; return render(); }
   if (action === 'drill-scale') return startScale();
+  if (action === 'drill-pain-undo') return undoPainToday();
   if (action === 'drill-leave' && !drillRunner) return navigate('practice-home');
   if (['drill-hard', 'drill-pain', 'drill-leave'].includes(action)) return finishDrill({ 'drill-hard': 'hard', 'drill-pain': 'pain', 'drill-leave': 'left' }[action]);
   if (action === 'drill-key' && drillResult && ['male', 'female'].includes(id)) { drillResult = { ...drillResult, keyChoice: id }; return render(); }
