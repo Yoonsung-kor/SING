@@ -1,0 +1,77 @@
+// The pitch practice's pages: its home (the scale climb's card), the drill page (a stage the runner draws in, and
+// the ways out), the result, and a practice's line in the records. Words only; src/drill.js decides everything.
+import { PATTERNS, painToday } from './drill.js';
+import { koreanNote } from './notes.js';
+import { localDay } from './lesson.js';
+
+const e = value => String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
+const button = (label, action, { id = null, cls = '', pressed = null } = {}) => `<button class="button ${cls}" data-action="${action}"${id === null ? '' : ` data-id="${e(id)}"`}${pressed === null ? '' : ` aria-pressed="${pressed}"`}>${label}</button>`;
+const back = (label, action) => `<button class="back-button" data-action="${action}">‹ ${label}</button>`;
+const dayText = day => /^\d{4}-\d{2}-\d{2}$/.test(day) ? new Intl.DateTimeFormat('ko-KR', { month: 'long', day: 'numeric', weekday: 'short' }).format(new Date(`${day}T12:00:00`)) : '';
+
+const PATTERN_NAMES = { five: '5음', octave: '8음' };
+const endWords = (reason, pattern) => ({
+  done: '정한 만큼 다 했어요',
+  limit: `두 번 이어서 ${PATTERNS[pattern]?.pass ?? PATTERNS.five.pass}음에 못 미쳐 여기서 마쳤어요`,
+  range: '앱이 들려줄 수 있는 가장 높은 음까지 갔어요',
+  hard: '힘들다고 알려 준 곳에서 마쳤어요',
+  pain: '불편해서 바로 마쳤어요',
+  left: '중간에 나갔어요',
+}[reason] ?? '');
+
+/** The practice home: the scale climb, or the voice to choose first, or a day of rest after pain. */
+export function practiceHomeView(v) {
+  const today = v.today ?? localDay();
+  const voiceKnown = Number.isInteger(v.state.settings?.voice?.comfortableHighMidi) || Boolean(v.drillVoiceType);
+  const pattern = PATTERNS[v.drillPattern] ? v.drillPattern : 'five';
+  const error = v.error ? `<div class="error-box" role="alert">${e(v.error)}</div>` : '';
+  const demo = v.demo ? '<p class="subtle">체험 모드에서도 연습은 마이크를 써요. 기록은 남지 않아요.</p>' : '';
+  let action;
+  if (painToday(v.state, today)) action = '<p class="hint">오늘은 불편하다고 알려 주셨어요. 목소리를 쉬어 가요.</p>';
+  else if (!voiceKnown) action = `<p class="drill-ask">먼저 목소리 높이를 골라 주세요.</p><div class="action-row">${button('낮은 목소리', 'drill-voice', { id: 'male', cls: 'secondary' })}${button('높은 목소리', 'drill-voice', { id: 'female', cls: 'secondary' })}</div>`;
+  else action = `<div class="drill-patterns" role="group" aria-label="음계 길이">${Object.keys(PATTERNS).map(name => button(PATTERN_NAMES[name], 'drill-pattern', { id: name, cls: `secondary small${name === pattern ? ' on' : ''}`, pressed: name === pattern })).join('')}</div>${button('시작', 'drill-scale')}`;
+  return `<div class="narrow">${back('오늘의 연습', 'home')}<div class="lesson-header"><h1>오늘의 음정 연습</h1><p>피아노를 듣고 따라 부르면, 내 음이 바로 그려져요.</p></div>${error}${demo}<section class="surface drill-card"><h2>음계 오르내리기</h2><p>도레미파솔파미레도를 따라 하며 반음씩 올라가요. 어디까지 편한지 알 수 있어요.</p>${action}</section></div>`;
+}
+
+/** The drill page: the runner draws the round in #drill-stage; the buttons stay. */
+export function drillView(v) {
+  const pattern = PATTERNS[v.drillPattern] ? v.drillPattern : 'five';
+  return `<div class="narrow drill-page"><div class="lesson-header"><h1>음계 오르내리기</h1><p>${PATTERN_NAMES[pattern]} · 피아노를 듣고, 같은 음을 ‘으음—’이나 ‘아—’로 따라 해요.</p></div><div id="drill-stage" class="drill-stage"></div><div class="drill-ways-out">${button('여기부터 힘들어요', 'drill-hard', { cls: 'secondary' })}${button('그만하기', 'drill-leave', { cls: 'quiet' })}</div><button class="stop-link" data-action="drill-pain">아프거나 불편해요 · 바로 마치기</button></div>`;
+}
+
+function suggestionBlock(suggestion) {
+  if (!suggestion) return '';
+  const name = e(koreanNote(suggestion.midi));
+  if (suggestion.kind === 'lower') return `<p class="subtle">오늘은 ${name}까지 편했어요. 목 상태에 따라 날마다 달라질 수 있어요.</p>`;
+  const ask = suggestion.kind === 'set' ? `이 음(${name})을 편한 최고음으로 정할까요?` : `편한 최고음을 여기(${name})로 바꿀까요?`;
+  return `<div class="suggest-card"><p>${ask}</p><div class="action-row">${button(suggestion.kind === 'set' ? '정하기' : '바꾸기', 'drill-high-yes', { cls: 'small' })}<button class="text-button" data-action="drill-high-no">그대로 두기</button></div></div>`;
+}
+
+/** The result: the highest round passed, how many, why it ended, and what to do with the comfortable top. */
+export function drillResultView(v) {
+  const { record, suggestion = null, suggestionDone = false } = v.drillResult ?? {};
+  if (!record) return `<div class="narrow">${back('오늘의 음정 연습', 'practice-home')}</div>`;
+  const passed = record.rounds.filter(round => round.passed).length;
+  const top = Number.isInteger(record.topMidi)
+    ? `<p class="eyebrow">편하게 지나간 가장 높은 음</p><p class="drill-top">${e(koreanNote(record.topMidi))}</p><p>통과한 판 ${passed}개</p>`
+    : '<p>이번엔 통과한 판이 없어요. 목을 풀고 다시 해 봐요.</p>';
+  return `<div class="narrow">${back('오늘의 음정 연습', 'practice-home')}<div class="lesson-header"><h1>음계 오르내리기</h1><p>${e(endWords(record.endReason, record.pattern))}</p></div><section class="surface drill-result">${top}${suggestionDone ? '' : suggestionBlock(suggestion)}</section><div class="action-row">${button('다시 하기', 'practice-home', { cls: 'secondary' })}${button('기록 보기', 'history', { cls: 'quiet' })}</div></div>`;
+}
+
+/** A practice's line in the records. */
+export function drillHistoryItem(drill) {
+  if (drill.kind !== 'scale') return '';
+  const passed = drill.rounds.filter(round => round.passed).length;
+  const line = Number.isInteger(drill.topMidi) ? `${e(koreanNote(drill.topMidi))}까지 · 통과 ${passed}판` : '통과한 판 없음';
+  return `<article class="record-item"><div class="record-head"><div><h2>${e(dayText(drill.day))} · 음계 오르내리기</h2><p>${line} · ${e(endWords(drill.endReason, drill.pattern))}</p></div><span class="badge">음정</span></div></article>`;
+}
+
+/** The line under a judged round: the next step up, one more try, or that the voice was not heard. */
+export function roundLine(judged, climb, voiced) {
+  if (!voiced) return '소리가 잘 안 들렸어요. 평소 크기로 따라 불러 주세요.';
+  if (judged.octaveBelow) return '피아노보다 한 옥타브 낮게 불렀어요. 피아노와 같은 높이로 불러 보세요.';
+  const score = `${judged.total}음 중 ${judged.hits}음`;
+  if (climb.status !== 'running') return `${score} 맞았어요`;
+  if (judged.passed) return `${score} 맞았어요 · 다음은 반음 위`;
+  return `${score} · ${PATTERNS[climb.pattern]?.pass ?? PATTERNS.five.pass}음이 필요해요. 한 번 더 해 볼게요.`;
+}

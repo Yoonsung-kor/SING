@@ -16,13 +16,7 @@ test('the history page shows whether the consent is current, old, or missing', (
 
 const lesson = { id: 's1', startedAt: '2026-11-07T00:59:00.000Z', day: '2026-11-07', status: 'finished', targetMidi: 60, phase: 'result', retryCount: 0, stopReason: null,
   attempts: [{ id: 'a1', targetMidi: null, midi: 60, reliable: true, cents: 0, verified: true, comfort: 'comfortable', reason: 'stable', createdAt: '2026-11-07T01:00:00.000Z', recordingId: null }] };
-const resultPage = (extra = {}) => renderView({ page: 'result', state: defaultState(), session: lesson, busy: false, demo: false, ...extra });
-
-test('after a lesson the result offers AI feedback, says it is working, and says when it failed', () => {
-  assert.match(resultPage(), /data-action="feedback-humming"[^>]*>[\s\S]*?AI 피드백 받기/);
-  assert.ok(resultPage({ feedbackBusy: true }).includes('피드백을 만들고 있어요…'));
-  assert.ok(resultPage({ feedbackError: true }).includes('지금은 피드백을 만들지 못했어요. 잠시 후 다시 시도해 주세요.'));
-});
+const resultPage = (extra = {}) => renderView({ page: 'detail', state: defaultState(), session: lesson, busy: false, demo: false, ...extra });
 
 test('saved feedback shows as a card with links to practice or learning, text escaped', () => {
   const feedback = { good: ['<b>편해요</b>'], improve: ['조금 낮았어요'], practice: [{ text: '허밍해요', link: 'practice' }, { text: '읽어 봐요', link: 'learn' }], createdAt: '2026-11-07T01:00:00.000Z' };
@@ -31,7 +25,7 @@ test('saved feedback shows as a card with links to practice or learning, text es
   assert.ok(!html.includes('<b>편해요'));
   assert.match(html, /허밍해요[\s\S]*?data-action="home"/);
   assert.match(html, /읽어 봐요[\s\S]*?data-action="learn"/);
-  assert.ok(html.includes('data-action="feedback-humming"'), 'can ask again');
+  assert.ok(!html.includes('feedback-humming'), 'no longer asked for');
   assert.ok(!html.includes('style="'));
 });
 
@@ -42,8 +36,6 @@ test('when nothing stood out, the card says so instead of inventing a problem', 
 });
 
 test('feedback: AI switched off says so; odd links in a saved card do not break the page', () => {
-  assert.ok(resultPage({ feedbackError: 'off' }).includes('지금은 AI 피드백을 쓸 수 없어요.'));
-  assert.ok(!resultPage({ feedbackError: 'off' }).includes('잠시 후 다시 시도해 주세요'));
   const feedback = { good: ['좋아요'], improve: [], practice: [{ text: '허밍해요', link: 'evil' }], createdAt: '2026-11-07T01:00:00.000Z' };
   assert.ok(resultPage({ session: { ...lesson, feedback } }).includes('허밍해요'));
 });
@@ -68,17 +60,6 @@ test('a column\'s text is escaped and keeps its line breaks', () => {
   const html = renderView({ page: 'learn', state: defaultState(), today: '2026-11-07', columns });
   for (const text of ['a<br>b', '&lt;b&gt;x', '&lt;i&gt;t', '&lt;i&gt;z', 'a=1&amp;b=2', '01']) assert.ok(html.includes(text), text);
   assert.ok(!html.includes('<b>x') && !html.includes('<i>z'));
-});
-
-test('the humming screens say the three seconds start once the hum is heard', async () => {
-  const { createLesson } = await import('../src/lesson.js');
-  const session = { ...createLesson(new Date(), null), phase: 'start' };
-  const explore = renderView({ page: 'explore', state: defaultState(), session, busy: false });
-  assert.ok(explore.includes('버튼을 누르고 ‘음—’ 하면 그때부터 3초 들어요'));
-  assert.ok(!explore.includes('녹음은 버튼을 누르면 시작해요'));
-  const intro = renderView({ page: 'intro', state: defaultState(), session, busy: false });
-  assert.ok(intro.includes('소리가 들리면 그때부터 3초 들어요.'));
-  assert.ok(!intro.includes('녹음은 3초예요.'));
 });
 
 test('the page notice says the practice room is opening, unless a storage problem needs saying first', () => {
@@ -151,4 +132,21 @@ test('once the steps are on the card (an iPhone, or a browser without its own di
   assert.ok(!steps.includes('data-action="install"'), 'no button that cannot add anything');
   assert.match(steps, /data-action="nudge-later" data-id="install"[^>]*>알겠어요</);
   assert.ok(!steps.includes('>나중에<'));
+});
+
+test('an old humming lesson opens from the records with no feedback to ask for and no new lesson to start', () => {
+  const html = resultPage();
+  assert.ok(html.includes('허밍') && html.includes('시도별 기록'));
+  for (const word of ['feedback-humming', 'AI 피드백', 'save-session', 'data-action="practice"']) assert.ok(!html.includes(word), word);
+});
+
+test('home offers the pitch practice, not the humming lesson', () => {
+  const html = renderView({ page: 'home', state: defaultState(), session: null, busy: false, demo: false });
+  assert.ok(!html.includes('허밍'));
+  for (const text of ['오늘의 음정 연습', '음계를 따라,<br>한 칸씩 위로.', '음계 오르내리기']) assert.ok(html.includes(text), text);
+  assert.match(html, /data-action="begin"[^>]*>[\s\S]*?연습 시작하기/);
+});
+
+test('the records page no longer offers to keep recordings', () => {
+  assert.ok(!renderView({ page: 'history', state: defaultState(), session: null, busy: false, demo: false }).includes('keep-audio'));
 });

@@ -18,16 +18,16 @@ const withState = ({ finished = 0, unfinished = 0, songs = 0, playlists = 0, set
 };
 const at = (state, extra = {}) => nextNudge(state, { today: '2026-11-20', now: NOW, standalone: false, hasFeedbackUrl: true, ...extra });
 
-test('the usage summary counts finished hums, songs and playlists', () => {
-  assert.equal(usageSummary(withState({ finished: 3, unfinished: 2, songs: 5, playlists: 2 })), '허밍 3회 · 곡 5개 · 플레이리스트 2개');
-  assert.equal(usageSummary(withState({ settings: { voice: { comfortableHighMidi: 69 } } })), '허밍 0회 · 곡 0개 · 플레이리스트 0개 · 내 음역 설정함');
+test('the usage summary counts finished practice, songs and playlists', () => {
+  assert.equal(usageSummary(withState({ finished: 3, unfinished: 2, songs: 5, playlists: 2 })), '음정 연습 3회 · 곡 5개 · 플레이리스트 2개');
+  assert.equal(usageSummary(withState({ settings: { voice: { comfortableHighMidi: 69 } } })), '음정 연습 0회 · 곡 0개 · 플레이리스트 0개 · 내 음역 설정함');
 });
 
 test('the survey link carries the summary where the form asks for it', () => {
-  assert.equal(feedbackLink('https://forms.gle/x?entry.1=__USAGE__', '허밍 3회 · 곡 5개'), `https://forms.gle/x?entry.1=${encodeURIComponent('허밍 3회 · 곡 5개')}`);
-  assert.equal(feedbackLink('https://forms.gle/x', '허밍 3회'), 'https://forms.gle/x');
-  assert.equal(feedbackLink('', '허밍 3회'), null);
-  assert.equal(feedbackLink(null, '허밍 3회'), null);
+  assert.equal(feedbackLink('https://forms.gle/x?entry.1=__USAGE__', '음정 연습 3회 · 곡 5개'), `https://forms.gle/x?entry.1=${encodeURIComponent('음정 연습 3회 · 곡 5개')}`);
+  assert.equal(feedbackLink('https://forms.gle/x', '음정 연습 3회'), 'https://forms.gle/x');
+  assert.equal(feedbackLink('', '음정 연습 3회'), null);
+  assert.equal(feedbackLink(null, '음정 연습 3회'), null);
 });
 
 test('the feedback card comes on the second day, or after a hum and a song', () => {
@@ -77,5 +77,15 @@ test('the survey tag: four characters made from the device number, the same ever
   assert.notEqual(await deviceTag('0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d'), one);
   assert.ok(!'5f0c2c1e-8d1b-4e0a-9a51-3c2b9f6d7e11'.includes(one), 'not a piece of the number itself');
   assert.equal(await deviceTag(''), '');
-  assert.equal(usageSummary(withState({ finished: 1, songs: 2, playlists: 1 }), 'ab12'), '허밍 1회 · 곡 2개 · 플레이리스트 1개 · 기기 ab12');
+  assert.equal(usageSummary(withState({ finished: 1, songs: 2, playlists: 1 }), 'ab12'), '음정 연습 1회 · 곡 2개 · 플레이리스트 1개 · 기기 ab12');
+});
+
+test('practice counts finished humming lessons and drills with a note hit', () => {
+  const round = hits => ({ top: 66, hits, total: 9, passed: hits >= 7 });
+  const drill = (id, hits) => ({ id, kind: 'scale', day: '2026-11-20', startedAt: '2026-11-20T01:00:00.000Z', endedAt: '2026-11-20T01:02:00.000Z', endReason: 'hard', pattern: 'five', rounds: [round(hits)], topMidi: null });
+  const state = { ...withState({ finished: 1, songs: 1, settings: { installNudgeAt: ago(1) } }), drills: [drill('a', 4), drill('b', 0)] };
+  assert.ok(usageSummary(state).startsWith('음정 연습 2회 · '));
+  assert.equal(at(state), 'feedback');
+  const onlySilent = { ...withState({ songs: 1, settings: { installNudgeAt: ago(1) } }), drills: [drill('b', 0)] };
+  assert.equal(at(onlySilent), null, 'a silent drill is no practice yet');
 });

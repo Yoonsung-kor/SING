@@ -87,12 +87,3 @@ test('spot words: a skipped spot and ungrounded words fall back to the app\'s ow
   await assert.rejects(words(async () => { throw new Error('down'); }));
 });
 
-test('humming feedback keeps short texts and checked links; without a key it is off', async () => {
-  const { createServices } = await import('../scripts/services.mjs');
-  const text = JSON.stringify({ good: ['안정적이에요', 'x'.repeat(81)], improve: [], practice: [{ text: '허밍', link: 'practice' }] });
-  const fetchImpl = async () => ({ ok: true, status: 200, json: async () => ({ output: [{ type: 'message', content: [{ type: 'output_text', text }] }] }) });
-  const { practiceFeedback } = createServices({ apiKey: 'k', model: 'm', fetchImpl });
-  const payload = { kind: 'humming', attempts: [], comfortableNotes: [], todayHigh: null, previousHigh: null, comfortableHigh: null, stoppedForPain: false };
-  assert.deepEqual(await practiceFeedback(payload), { good: ['안정적이에요'], improve: [], practice: [{ text: '허밍', link: 'practice' }] });
-  assert.equal(createServices({}).practiceFeedback, null);
-});

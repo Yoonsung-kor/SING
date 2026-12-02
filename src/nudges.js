@@ -1,9 +1,12 @@
 // Home-screen reminders, one at a time: answer the survey, add the app to the home screen, keep a backup.
 // Pure: the app passes today, the time and what it knows about the browser.
+import { drillCounts } from './drill.js';
+
 const DAY_MS = 86400000;
 const REMIND_MS = 14 * DAY_MS;
 
-const finishedHums = state => state.sessions.filter(session => session.status === 'finished').length;
+/** Practice done: finished humming lessons from before, and pitch practices with a note hit. */
+const practiceCount = state => state.sessions.filter(session => session.status === 'finished').length + (state.drills ?? []).filter(drillCounts).length;
 
 // An iPhone's home-screen app keeps its own storage apart from Safari: the invite code and the records do not follow.
 const INSTALL_HELP = Object.freeze({
@@ -14,9 +17,9 @@ const INSTALL_HELP = Object.freeze({
 /** How to add the app to the home screen when the browser offers no prompt of its own. */
 export const installHelp = platformName => (platformName === 'ios' ? INSTALL_HELP.ios : INSTALL_HELP.other);
 
-/** What the friend did, for the survey: "허밍 3회 · 곡 5개 · 플레이리스트 2개" (whether a range is set, and the phone's tag). */
+/** What the friend did, for the survey: "음정 연습 3회 · 곡 5개 · 플레이리스트 2개" (whether a range is set, and the phone's tag). */
 export function usageSummary(state, tag = '') {
-  const parts = [`허밍 ${finishedHums(state)}회`, `곡 ${state.songs.length}개`, `플레이리스트 ${state.playlists.length}개`];
+  const parts = [`음정 연습 ${practiceCount(state)}회`, `곡 ${state.songs.length}개`, `플레이리스트 ${state.playlists.length}개`];
   if (state.settings?.voice) parts.push('내 음역 설정함');
   if (tag) parts.push(`기기 ${tag}`);
   return parts.join(' · ');
@@ -41,11 +44,11 @@ const longAgo = (iso, now) => !iso || now - Date.parse(iso) >= REMIND_MS;
 /** 'feedback', 'install', 'backup' or null: the one card home shows. */
 export function nextNudge(state, { today, now, standalone = false, hasFeedbackUrl = false }) {
   const settings = state.settings ?? {};
-  const hums = finishedHums(state);
+  const practiced = practiceCount(state);
   const songs = state.songs.length;
   const days = new Set([...(settings.openDays ?? []), today]).size;
-  if (hasFeedbackUrl && !settings.feedbackAt && !settings.feedbackNudgeAt && (days >= 2 || (hums >= 1 && songs >= 1))) return 'feedback';
+  if (hasFeedbackUrl && !settings.feedbackAt && !settings.feedbackNudgeAt && (days >= 2 || (practiced >= 1 && songs >= 1))) return 'feedback';
   if (!standalone && !settings.installNudgeAt) return 'install';
-  if ((hums >= 2 || songs >= 3) && longAgo(settings.lastBackupAt, now) && longAgo(settings.backupNudgeAt, now)) return 'backup';
+  if ((practiced >= 2 || songs >= 3) && longAgo(settings.lastBackupAt, now) && longAgo(settings.backupNudgeAt, now)) return 'backup';
   return null;
 }

@@ -1,6 +1,7 @@
 import { validateSong, normalizeSong } from './songs.js';
 import { validatePlaylist, migrateLegacyStatuses, PLAYLIST_LIMITS } from './playlists.js';
 import { validateVoice } from './vocal-range.js';
+import { validateDrill } from './drill.js';
 
 const DB_NAME = 'sing-practice';
 const DB_VERSION = 1;
@@ -12,7 +13,7 @@ const MAX_BACKUP_RECORDINGS = 5000;
 const COMFORT = ['comfortable', 'effort', 'unsure', 'pain'];
 
 export function defaultState() {
-  return { version: 1, sessions: [], draft: null, activities: [], songs: [], playlists: [], settings: { keepAudio: false, aiConsentAt: null, aiConsentVersion: null, voice: null, voiceOnboardingDismissedAt: null } };
+  return { version: 1, sessions: [], draft: null, activities: [], drills: [], songs: [], playlists: [], settings: { keepAudio: false, aiConsentAt: null, aiConsentVersion: null, voice: null, voiceOnboardingDismissedAt: null } };
 }
 
 function invalid(path) { throw new Error(`Invalid backup: ${path}`); }
@@ -125,6 +126,11 @@ function validateState(value) {
   boundedArray(value.activities, 'activities');
   value.activities.forEach((activity, i) => validateActivity(activity, `activities[${i}]`));
   uniqueIds(value.activities, 'activities');
+  // Pitch practice results (numbers only); states and backups from before them have none.
+  const drills = value.drills ?? [];
+  boundedArray(drills, 'drills');
+  drills.forEach((drill, i) => validateDrill(drill, `drills[${i}]`));
+  uniqueIds(drills, 'drills');
   let songs = [];
   if (value.songs !== undefined) {
     boundedArray(value.songs, 'songs');
@@ -164,7 +170,7 @@ function validateState(value) {
     const at = value.settings[key] ?? null;
     if (at !== null) timestamp(at, `settings.${key}`);
   }
-  return { ...value, songs, playlists, settings: { ...value.settings, aiConsentAt, aiConsentVersion, voice, voiceOnboardingDismissedAt } };
+  return { ...value, drills, songs, playlists, settings: { ...value.settings, aiConsentAt, aiConsentVersion, voice, voiceOnboardingDismissedAt } };
 }
 
 function recordingBytes(data) {

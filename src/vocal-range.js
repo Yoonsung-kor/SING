@@ -59,7 +59,7 @@ export function validateVoice(voice) {
   if (!voice || typeof voice !== 'object' || Array.isArray(voice)) bad('voice');
   if (!inBounds(voice.comfortableHighMidi)) bad('comfortableHighMidi');
   if (!VOICE_TYPES.includes(voice.voiceType)) bad('voiceType');
-  if (!['songs', 'manual'].includes(voice.method)) bad('method');
+  if (!['songs', 'manual', 'scale'].includes(voice.method)) bad('method');
   if (!isIso(voice.updatedAt)) bad('updatedAt');
   if (!Array.isArray(voice.basis) || voice.basis.length > MAX_BASIS) bad('basis');
   for (const entry of voice.basis) {

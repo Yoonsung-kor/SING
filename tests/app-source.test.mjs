@@ -82,3 +82,29 @@ test('the lyrics search: the form, the pick by number, the number reused, the wo
   assert.match(app, /const lyricsId = readMedia\(song\)\.sections\?\.lyricsId;/);
   assert.match(app, /matches\?\.\('#media-link, #media-pin-form input, #lyrics-q'\)/);
 });
+
+test('a drill in progress is never redrawn over; only the page notice changes', () => {
+  const source = readFileSync('src/app.js', 'utf8');
+  assert.match(source, /page === 'drill' && drillRunner\?\.running && document\.querySelector\('#drill-stage'\)/);
+});
+
+test('leaving the drill screen, hiding the page or closing it ends the drill as left', () => {
+  const source = readFileSync('src/app.js', 'utf8');
+  assert.match(source, /visibilitychange[\s\S]{0,200}finishDrill\('left'\)/);
+  assert.match(source, /function navigate[\s\S]{0,400}finishDrill\('left'\)/);
+  assert.match(source, /pagehide[\s\S]{0,200}finishDrill\('left'\)/);
+});
+
+test('the humming lesson is gone: no humming actions, payloads or prompts remain', () => {
+  const gone = {
+    'src/app.js': ['resumeOrCreate', 'feedback-humming', 'hummingPayload', "'record-practice'", 'saveDraft', 'keep-audio'],
+    'scripts/ai.mjs': ['HUMMING', 'fetchPracticeFeedback'],
+    'src/practice-feedback.js': ['hummingPayload', "kind !== 'humming'", 'cleanFeedback'],
+    'src/audio.js': ['record(', 'HumBank', 'MediaRecorder'],
+    'src/playlist-views.js': ['연습 측정값', '허밍'],
+  };
+  for (const [file, words] of Object.entries(gone)) {
+    const source = readFileSync(file, 'utf8');
+    for (const word of words) assert.ok(!source.includes(word), `${file}: ${word}`);
+  }
+});
