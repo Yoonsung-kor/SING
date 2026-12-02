@@ -92,6 +92,15 @@ test('once saved the card says so, and the next step goes to the songs at this h
   assert.ok(!result(record({ rounds: [{ top: 66, hits: 3, total: 9, passed: false }], topMidi: null })).includes('data-action="songs"'), 'nothing passed, no height to choose by');
 });
 
+test('a five-note climb with a round passed offers the eight-note one as a challenge', () => {
+  const html = result(record());
+  assert.ok(html.includes('8음 음계로 더 넓게 도전해 볼 수도 있어요'));
+  assert.match(html, /data-action="drill-octave"[^>]*>8음으로 해 보기</);
+  assert.ok(!result(record({ pattern: 'octave' })).includes('drill-octave'), 'already the eight');
+  assert.ok(!result(record({ rounds: [{ top: 66, hits: 3, total: 9, passed: false }], topMidi: null })).includes('drill-octave'), 'nothing passed yet');
+  assert.ok(!result(record({ endReason: 'pain' })).includes('drill-octave'), 'not after pain');
+});
+
 test('a result ended by pain offers to take it back; others do not', () => {
   assert.match(result(record({ endReason: 'pain', rounds: [], topMidi: null })), /data-action="drill-pain-undo"[^>]*>잘못 눌렀어요</);
   assert.ok(!result(record()).includes('drill-pain-undo'));

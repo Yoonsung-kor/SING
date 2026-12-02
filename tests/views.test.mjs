@@ -123,9 +123,18 @@ test('the guide moves on with the records and goes away when all three are done,
   assert.match(two, /data-action="songs"[^>]*>하러 가기</);
   assert.equal((two.match(/>하러 가기</g) ?? []).length, 1);
   const all = homeWith({ state: withGuide({ drills: [counted], settings: { voice: savedVoice }, songs: [{ id: 's1', title: '곡', artist: '가수' }] }) });
-  assert.ok(!all.includes('guide-card') && all.includes('오늘은 이렇게 연습해요'));
+  assert.ok(!all.includes('guide-card'));
   const demo = homeWith({ demo: true });
-  assert.ok(!demo.includes('guide-card') && demo.includes('오늘은 이렇게 연습해요'));
+  assert.ok(!demo.includes('guide-card') && demo.includes('오늘은 이렇게 연습해요') && !demo.includes('이런 것도 있어요'));
+  assert.ok(!homeWith({}).includes('이런 것도 있어요'), 'not while the guide shows');
+});
+
+test('after the three first steps, home points to what else the app does', () => {
+  const all = homeWith({ state: withGuide({ drills: [counted], settings: { voice: savedVoice }, songs: [{ id: 's1', title: '곡', artist: '가수' }] }) });
+  for (const text of ['이런 것도 있어요', '노래 따라 부르기', '담은 곡을 부르면 어려운 자리와 연습을 짚어 줘요', 'AI 곡 추천', '곡 3개를 담은 리스트에서 내 높이에 맞는 곡을 추천받아요', '알아두기', '음높이와 편안함, 짧은 글로 알아봐요']) assert.ok(all.includes(text), text);
+  assert.equal((all.match(/data-action="songs"[^>]*>해 보기</g) ?? []).length, 2);
+  assert.equal((all.match(/data-action="learn"[^>]*>읽기</g) ?? []).length, 1);
+  assert.ok(!all.includes('오늘은 이렇게 연습해요'), 'the first steps are done; their list makes way');
 });
 
 test('the feedback link sits at the bottom of home only when there is a survey', () => {

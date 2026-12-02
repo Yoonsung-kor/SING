@@ -81,14 +81,23 @@ function guideCard(steps) {
   return `<section class="surface guide-card"><h2>처음 써 보기 · ${steps.filter(step => step.done).length}/3</h2><ol class="guide-steps">${items}</ol></section>`;
 }
 
+// After the first steps: what else the app does, each a tap away.
+const MORE = Object.freeze([
+  { title: '노래 따라 부르기', hint: '담은 곡을 부르면 어려운 자리와 연습을 짚어 줘요', label: '해 보기', action: 'songs' },
+  { title: 'AI 곡 추천', hint: '곡 3개를 담은 리스트에서 내 높이에 맞는 곡을 추천받아요', label: '해 보기', action: 'songs' },
+  { title: '알아두기', hint: '음높이와 편안함, 짧은 글로 알아봐요', label: '읽기', action: 'learn' },
+]);
+const moreFeatures = () => `<hr class="side-divider"><section class="more-features"><h2 class="section-label">이런 것도 있어요</h2><ul>${MORE.map(item => `<li><div><strong>${item.title}</strong><small>${item.hint}</small></div>${button(item.label, item.action, { class: 'small secondary' })}</li>`).join('')}</ul></section>`;
+
 function home(v) {
   const today = v.state.activities.some(a => a.day === localDay() && a.type === 'practice');
   // Until the three first steps are done, the guide takes the place of the same steps listed on the side.
   const steps = guideSteps(v.state);
   const guiding = !v.demo && !v.loading && steps.some(step => !step.done);
+  const guided = !v.demo && !v.loading && !guiding;
   return `<div class="greeting"><h1>${today ? '오늘도 수고했어요.' : '반가워요.'}<br><strong>${today ? '차곡차곡, 나의 목소리 기록.' : '오늘의 목소리를 만나볼까요?'}</strong></h1><div class="date-label">${icon('sun')}${dateText(new Date())}</div></div>${guiding ? guideCard(steps) : ''}${nudgeCard(v)}
   <div class="home-grid"><section class="lesson-cover"><div class="cover-top"><span class="lesson-tag">${icon('note')}오늘의 음정 연습</span><span class="mini-pill">실시간으로 보며</span></div>${noteArt}<div class="cover-copy"><h2>음계를 따라,<br>한 칸씩 위로.</h2><p>피아노를 듣고 따라 부르면<br>내 음이 바로 그려져요.</p></div><div class="cover-bottom">${button(today ? '이어서 연습하기' : '연습 시작하기', 'begin', { icon: 'arrow', disabled: v.loading })}<button class="text-button" data-action="demo">마이크 없이 둘러보기</button></div></section>
-  <aside class="side-column"><section>${week(v.state)}</section>${guiding ? '' : `<hr class="side-divider"><section><h2 class="section-label">오늘은 이렇게 연습해요</h2><ol class="next-steps"><li><span class="step-number">01</span><div><strong>음계 오르내리기</strong><small>어디까지 편한지 알아봐요</small></div></li><li><span class="step-number">02</span><div><strong>편한 최고음 맞추기</strong><small>통과한 음으로 내 기준을 다듬어요</small></div></li><li><span class="step-number">03</span><div><strong>노래에서 써 보기</strong><small>그 기준으로 노래방 키를 골라요</small></div></li></ol></section>`}</aside></div>
+  <aside class="side-column"><section>${week(v.state)}</section>${guiding ? '' : guided ? moreFeatures() : `<hr class="side-divider"><section><h2 class="section-label">오늘은 이렇게 연습해요</h2><ol class="next-steps"><li><span class="step-number">01</span><div><strong>음계 오르내리기</strong><small>어디까지 편한지 알아봐요</small></div></li><li><span class="step-number">02</span><div><strong>편한 최고음 맞추기</strong><small>통과한 음으로 내 기준을 다듬어요</small></div></li><li><span class="step-number">03</span><div><strong>노래에서 써 보기</strong><small>그 기준으로 노래방 키를 골라요</small></div></li></ol></section>`}</aside></div>
   <div class="home-lower"><button class="learn-teaser" data-action="learn"><span class="learn-symbol">${icon('book')}</span><span><strong>연습 전, 이것만 알아두세요</strong><p>음높이와 편안함은 어떻게 다를까요?</p></span>${icon('arrow')}</button><div class="rest-note">${icon('leaf')}<p>목소리가 피곤한 날에는 쉬어가도 괜찮아요.<br>오늘의 휴식도 나를 알아가는 기록이에요.</p></div></div>${v.feedbackUrl ? '<p class="feedback-link"><button class="text-button" data-action="feedback-open">의견 남기기</button></p>' : ''}`;
 }
 
