@@ -1815,6 +1815,8 @@ async function handle(action, id) {
   if (action === 'drill-pattern' && Object.hasOwn(PATTERNS, id)) { drillPattern = id; return render(); }
   if (action === 'drill-scale') return startScale();
   if (action === 'drill-pain-undo') return undoPainToday();
+  // The result's challenge: the eight-note scale chosen, started from the practice home.
+  if (action === 'drill-octave') { drillPattern = 'octave'; return navigate('practice-home'); }
   if (action === 'drill-leave' && !drillRunner) return navigate('practice-home');
   if (['drill-hard', 'drill-pain', 'drill-leave'].includes(action)) return finishDrill({ 'drill-hard': 'hard', 'drill-pain': 'pain', 'drill-leave': 'left' }[action]);
   if (action === 'drill-key' && drillResult && ['male', 'female'].includes(id)) { drillResult = { ...drillResult, keyChoice: id }; return render(); }
