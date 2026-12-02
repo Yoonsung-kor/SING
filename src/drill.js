@@ -39,6 +39,15 @@ export function speechPitch(readings, tunables = DRILL) {
   return voiced.length < tunables.speechMin ? null : Math.round(voiced[Math.floor(voiced.length / 2)]);
 }
 
+/**
+ * The key one mostly sings in, guessed from the speaking pitch to fill in the result's choice (changed with a tap): a
+ * voice speaking below E3 (52, about 165 Hz) the lower key. Only for comparing a song's original key; null unheard.
+ */
+export function keyFromSpeech(speechMidi) {
+  if (!Number.isFinite(speechMidi)) return null;
+  return speechMidi < 52 ? 'male' : 'female';
+}
+
 /** The first round's top note when it starts from the speaking pitch: its lowest note `aboveSpeech` semitones above. */
 export function speechStartTop(speechMidi, pattern, tunables = DRILL) {
   return speechMidi + tunables.aboveSpeech + span(pattern);
