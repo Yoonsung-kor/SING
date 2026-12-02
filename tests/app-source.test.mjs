@@ -88,6 +88,12 @@ test('a drill in progress is never redrawn over; only the page notice changes', 
   assert.match(source, /page === 'drill' && drillRunner\?\.running && document\.querySelector\('#drill-stage'\)/);
 });
 
+test('the climb exists before the speaking voice is listened to, so leaving or pain then ends the drill too', () => {
+  const source = readFileSync('src/app.js', 'utf8');
+  assert.match(source, /drillClimb = startClimb\(null, drillPattern\)[\s\S]{0,700}listenSpeech\(/);
+  assert.ok(!source.includes('drillVoiceType'), 'the voice is heard, not chosen');
+});
+
 test('leaving the drill screen, hiding the page or closing it ends the drill as left', () => {
   const source = readFileSync('src/app.js', 'utf8');
   assert.match(source, /visibilitychange[\s\S]{0,200}finishDrill\('left'\)/);

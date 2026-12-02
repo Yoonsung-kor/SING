@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readFileSync } from 'node:fs';
-import { smoothReading, quietAt, voiceOnset, shownMidi } from '../src/drill-runner.js';
+import { smoothReading, quietAt, voiceOnset, shownMidi, guideEnvelope } from '../src/drill-runner.js';
 
 test('a reading is the middle of the last three; silence clears them', () => {
   let s = smoothReading([], 60);
@@ -37,6 +37,16 @@ test('a voice an octave from its bar is drawn folded onto it; anything else is d
   assert.deepEqual(shownMidi(60.4, 60), { midi: 60.4, folded: false });
   assert.deepEqual(shownMidi(55, 60), { midi: 55, folded: false }, 'five under is just under');
   assert.deepEqual(shownMidi(52, 60), { midi: 52, folded: false }, 'eight under folds to four over: not an octave');
+});
+
+test('piano notes run into each other; the last one is gone before the microphone listens', () => {
+  const near = (a, b) => Math.abs(a - b) < 1e-9;
+  const first = guideEnvelope(0, 9, 0.6);
+  assert.ok(near(first.holdUntil, 0.65) && near(first.silentAt, 0.75), JSON.stringify(first));
+  const last = guideEnvelope(8, 9, 0.6);
+  assert.ok(near(last.holdUntil, 0.6) && near(last.silentAt, 0.9), JSON.stringify(last));
+  assert.ok(last.silentAt <= 0.6 + 0.4, 'within the piano tail the microphone waits out');
+  for (let i = 0; i < 8; i++) assert.ok(guideEnvelope(i, 9, 0.6).holdUntil > 0.6, 'each note still sounds when the next begins');
 });
 
 test('the drill runner keeps no sound: no MediaRecorder, no Blob, no store, no fetch of its own', () => {

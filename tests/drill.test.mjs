@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { DRILL, PATTERNS, scaleStartTop, roundTargets, roundFits, judgeRound, startClimb, nextClimb, endClimb, climbTop, scaleRecord, validateDrill, drillCounts, painToday, topSuggestion } from '../src/drill.js';
+import { DRILL, PATTERNS, scaleStartTop, speechPitch, speechStartTop, roundTargets, roundFits, judgeRound, startClimb, nextClimb, endClimb, climbTop, scaleRecord, validateDrill, drillCounts, painToday, topSuggestion } from '../src/drill.js';
 import { sing } from './helpers/frames.mjs';
 
 test('the tunables and patterns are the spec\'s values', () => {
@@ -12,6 +12,9 @@ test('the tunables and patterns are the spec\'s values', () => {
   assert.equal(DRILL.guideSeconds, DRILL.noteSeconds, 'the piano plays at the pace it is sung');
   assert.equal(DRILL.waitVoice, 8);
   assert.equal(DRILL.voiceStart, 3);
+  assert.equal(DRILL.aboveSpeech, 2);
+  assert.equal(DRILL.speakSeconds, 3);
+  assert.equal(DRILL.speechMin, 15);
   assert.ok(!('countIn' in DRILL) && !('beatSeconds' in DRILL), 'the voice starts the singing, not a count');
   assert.equal(DRILL.maxRounds, 12);
   assert.equal(DRILL.failLimit, 2);
@@ -20,12 +23,30 @@ test('the tunables and patterns are the spec\'s values', () => {
   assert.equal(PATTERNS.octave.pass, 12);
 });
 
-test('the first round tops out seven semitones under the comfortable top, or by voice type without one', () => {
-  assert.equal(scaleStartTop({ comfortableHighMidi: 69 }, null), 62);
-  assert.equal(scaleStartTop({ comfortableHighMidi: 69 }, 'female'), 62, 'a saved top wins');
-  assert.equal(scaleStartTop(null, 'male'), 60);
-  assert.equal(scaleStartTop(null, 'female'), 67);
-  assert.equal(scaleStartTop(null, null), null);
+test('without a speaking pitch, the first round tops out seven semitones under the comfortable top, or not at all', () => {
+  assert.equal(scaleStartTop({ comfortableHighMidi: 69 }), 62);
+  assert.equal(scaleStartTop(null), null);
+  assert.equal(scaleStartTop({}), null);
+});
+
+test('the speaking pitch is the middle of its readings, rounded; too few readings are none', () => {
+  assert.equal(speechPitch(Array(15).fill(45.2)), 45);
+  assert.equal(speechPitch([44, 45, 46, 47, 60].flatMap(midi => [midi, midi, midi])), 46, 'a few high words do not move it');
+  assert.equal(speechPitch([...Array(14).fill(45), ...Array(20).fill(null)]), null, 'fourteen readings with a pitch are too few');
+  assert.equal(speechPitch([]), null);
+});
+
+test('the first round starts two semitones above the speaking pitch', () => {
+  assert.equal(speechStartTop(45, 'five'), 54);
+  assert.equal(speechStartTop(45, 'octave'), 59);
+  assert.equal(roundFits(speechStartTop(30, 'five'), 'five'), false, 'a very low voice is moved inside the piano by the app');
+});
+
+test('a climb left or hurt before its first round keeps nothing but the rest day', () => {
+  const record = scaleRecord(endClimb(startClimb(null, 'five'), 'pain'), { id: 'x', startedAt: '2026-12-02T10:00:00.000Z', endedAt: '2026-12-02T10:00:05.000Z', day: '2026-12-02' });
+  assert.deepEqual(record.rounds, []);
+  assert.equal(record.topMidi, null);
+  assert.doesNotThrow(() => validateDrill(record, 'drills[0]'));
 });
 
 test('a round is the pattern under its top, one note every 0.6 s from 0', () => {
