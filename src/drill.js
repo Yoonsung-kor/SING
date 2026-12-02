@@ -6,8 +6,9 @@ import { RANGE_BOUNDS } from './vocal-range.js';
 /**
  * Starting values, all in one place, tuned on the phone: the band (cents either side of a target), the ladder's hold,
  * how a round is played and sung (seconds; the piano plays at the pace it is sung), how the singing starts (it waits up
- * to `waitVoice` seconds for `voiceStart` readings in a row with a pitch), how a sung note is judged, and how far a
- * climb may go.
+ * to `waitVoice` seconds for `voiceStart` readings in a row with a pitch), how a sung note is judged, how far a climb
+ * may go, and how it starts from the speaking voice (`speakSeconds` of it, at least `speechMin` readings with a pitch,
+ * the first round's lowest note `aboveSpeech` semitones above it).
  */
 export const DRILL = Object.freeze({
   band: 65, hold: 3, grace: 0.25, drain: 0.9,
@@ -15,6 +16,7 @@ export const DRILL = Object.freeze({
   onset: 0.2, lag: 0.15, hitRatio: 0.5,
   maxRounds: 12, failLimit: 2, startBelow: 7, ladderSteps: 5,
   minMidi: 40, maxMidi: 84, quietAfter: 0.3,
+  aboveSpeech: 2, speakSeconds: 3, speechMin: 15,
 });
 
 /** Semitones above the round's lowest note, and how many notes must be hit to pass. */
@@ -23,16 +25,24 @@ export const PATTERNS = Object.freeze({
   octave: Object.freeze({ offsets: Object.freeze([0, 2, 4, 5, 7, 9, 11, 12, 11, 9, 7, 5, 4, 2, 0]), pass: 12 }),
 });
 
-// Without a comfortable top, the first round's top note by voice: C4 for a lower voice, G4 for a higher one.
-const START_TOP = { male: 60, female: 67 };
 
-/** The first round's top note: seven semitones under the comfortable top, or by voice type; null when neither is known. */
-export function scaleStartTop(voice, voiceType) {
-  if (Number.isInteger(voice?.comfortableHighMidi)) return voice.comfortableHighMidi - DRILL.startBelow;
-  return START_TOP[voiceType] ?? null;
+/** When the speaking voice could not be heard, the first round's top note: seven semitones under the comfortable top, or null. */
+export function scaleStartTop(voice) {
+  return Number.isInteger(voice?.comfortableHighMidi) ? voice.comfortableHighMidi - DRILL.startBelow : null;
 }
 
 const span = pattern => Math.max(...PATTERNS[pattern].offsets);
+
+/** The speaking pitch: the middle of the readings with a pitch, rounded; null when fewer than `speechMin` had one. */
+export function speechPitch(readings, tunables = DRILL) {
+  const voiced = readings.filter(Number.isFinite).sort((a, b) => a - b);
+  return voiced.length < tunables.speechMin ? null : Math.round(voiced[Math.floor(voiced.length / 2)]);
+}
+
+/** The first round's top note when it starts from the speaking pitch: its lowest note `aboveSpeech` semitones above. */
+export function speechStartTop(speechMidi, pattern, tunables = DRILL) {
+  return speechMidi + tunables.aboveSpeech + span(pattern);
+}
 
 /** The round under `top`: each note's MIDI number and its time to be sung, from 0, `noteSeconds` each. */
 export function roundTargets(top, pattern, tunables = DRILL) {
