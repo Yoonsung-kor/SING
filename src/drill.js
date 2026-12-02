@@ -202,6 +202,12 @@ export function painToday(state, today) {
     || (state.sessions ?? []).some(session => session.day === today && session.stopReason === 'pain');
 }
 
+/** A pain tapped by mistake, taken back: today's pain ends become a leave, and one with no round (kept only for the pain) goes. */
+export function undoPain(drills, today) {
+  return drills.flatMap(drill => (drill.day !== today || drill.endReason !== 'pain' ? [drill]
+    : drill.rounds.length ? [{ ...drill, endReason: 'left' }] : []));
+}
+
 /**
  * What to say about the comfortable top after a practice reached `topMidi`: set it (none yet), raise it (higher than
  * saved), or only tell that today went lower (never lowered by itself). Nothing outside the range a voice can hold.

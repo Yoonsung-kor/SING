@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { DRILL, PATTERNS, scaleStartTop, speechPitch, speechStartTop, keyFromSpeech, roundTargets, roundFits, judgeRound, startClimb, nextClimb, endClimb, climbTop, scaleRecord, validateDrill, drillCounts, painToday, topSuggestion } from '../src/drill.js';
+import { DRILL, PATTERNS, scaleStartTop, speechPitch, speechStartTop, keyFromSpeech, roundTargets, roundFits, judgeRound, startClimb, nextClimb, endClimb, climbTop, scaleRecord, validateDrill, drillCounts, painToday, topSuggestion, undoPain } from '../src/drill.js';
 import { sing } from './helpers/frames.mjs';
 
 test('the tunables and patterns are the spec\'s values', () => {
@@ -34,6 +34,16 @@ test('the speaking pitch is the middle of its readings, rounded; too few reading
   assert.equal(speechPitch([44, 45, 46, 47, 60].flatMap(midi => [midi, midi, midi])), 46, 'a few high words do not move it');
   assert.equal(speechPitch([...Array(14).fill(45), ...Array(20).fill(null)]), null, 'fourteen readings with a pitch are too few');
   assert.equal(speechPitch([]), null);
+});
+
+test('a pain tapped by mistake is taken back: today\'s pain ends become a leave, an empty one goes', () => {
+  const at = (id, day, endReason, rounds) => ({ id, kind: 'scale', day, startedAt: `${day}T10:00:00.000Z`, endedAt: `${day}T10:01:00.000Z`, endReason, pattern: 'five', rounds, topMidi: null });
+  const round = { top: 60, hits: 3, total: 9, passed: false };
+  const drills = [at('a', '2026-12-02', 'pain', []), at('b', '2026-12-02', 'pain', [round]), at('c', '2026-12-01', 'pain', []), at('d', '2026-12-02', 'hard', [round])];
+  const after = undoPain(drills, '2026-12-02');
+  assert.deepEqual(after.map(d => `${d.id}:${d.endReason}`), ['b:left', 'c:pain', 'd:hard']);
+  assert.equal(painToday({ drills: after, sessions: [] }, '2026-12-02'), false);
+  assert.deepEqual(undoPain(drills, '2026-12-03'), drills, 'another day is left alone');
 });
 
 test('the key one mostly sings in is guessed from the speaking pitch, below E3 the lower one', () => {

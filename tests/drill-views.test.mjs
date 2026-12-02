@@ -33,6 +33,7 @@ test('after pain today the home only says to rest', () => {
   const hurt = record({ rounds: [], topMidi: null, endReason: 'pain' });
   const html = home({ state: { drills: [hurt] } });
   assert.ok(html.includes('오늘은 불편하다고 알려 주셨어요. 목소리를 쉬어 가요.'));
+  assert.match(html, /data-action="drill-pain-undo"[^>]*>잘못 눌렀어요</, 'a mistaken tap can be taken back');
   assert.ok(!html.includes('data-action="drill-scale"') && !html.includes('data-action="drill-voice"'));
   assert.ok(home({ state: { drills: [{ ...hurt, day: '2026-11-26' }] } }).includes('data-action="drill-scale"'), 'yesterday does not count');
 });
@@ -89,6 +90,11 @@ test('once saved the card says so, and the next step goes to the songs at this h
   assert.match(result(record(), null, false, null, { state: voiceAt(67) }), /data-action="songs">이 높이로 곡 고르기</, 'already the same top');
   assert.match(result(record(), { kind: 'lower', midi: 67 }), /data-action="songs">곡 고르러 가기</);
   assert.ok(!result(record({ rounds: [{ top: 66, hits: 3, total: 9, passed: false }], topMidi: null })).includes('data-action="songs"'), 'nothing passed, no height to choose by');
+});
+
+test('a result ended by pain offers to take it back; others do not', () => {
+  assert.match(result(record({ endReason: 'pain', rounds: [], topMidi: null })), /data-action="drill-pain-undo"[^>]*>잘못 눌렀어요</);
+  assert.ok(!result(record()).includes('drill-pain-undo'));
 });
 
 test('the result says the speaking pitch the climb started from, when it was heard', () => {

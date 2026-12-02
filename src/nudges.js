@@ -1,6 +1,7 @@
 // Home-screen reminders, one at a time: answer the survey, add the app to the home screen, keep a backup.
 // Pure: the app passes today, the time and what it knows about the browser.
 import { drillCounts } from './drill.js';
+import { guideSteps } from './guide.js';
 
 const DAY_MS = 86400000;
 const REMIND_MS = 14 * DAY_MS;
@@ -46,8 +47,8 @@ export function nextNudge(state, { today, now, standalone = false, hasFeedbackUr
   const settings = state.settings ?? {};
   const practiced = practiceCount(state);
   const songs = state.songs.length;
-  const days = new Set([...(settings.openDays ?? []), today]).size;
-  if (hasFeedbackUrl && !settings.feedbackAt && !settings.feedbackNudgeAt && (days >= 2 || (practiced >= 1 && songs >= 1))) return 'feedback';
+  // The survey comes when the first-use guide's three steps are done, in its place on home.
+  if (hasFeedbackUrl && !settings.feedbackAt && !settings.feedbackNudgeAt && guideSteps(state).every(step => step.done)) return 'feedback';
   if (!standalone && !settings.installNudgeAt) return 'install';
   if ((practiced >= 2 || songs >= 3) && longAgo(settings.lastBackupAt, now) && longAgo(settings.backupNudgeAt, now)) return 'backup';
   return null;
