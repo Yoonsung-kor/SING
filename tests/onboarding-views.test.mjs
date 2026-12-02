@@ -64,7 +64,9 @@ test('manual entry stops at the range ends, and the home card offers to set or r
   assert.match(voiceCard(defaultState()), /data-action="voice-start"[\s\S]*내 음역 알려주기/);
   const voice = { comfortableHighMidi: 71, voiceType: 'male', method: 'songs', updatedAt: '2026-11-03T01:00:00.000Z', basis: [] };
   const card = voiceCard({ ...defaultState(), settings: { ...defaultState().settings, voice } });
-  assert.match(card, /편하게 내는 최고음[\s\S]*2옥 시 \(B4\)[\s\S]*다시 고르기/);
+  assert.match(card, /편하게 내는 최고음[\s\S]*2옥 시 \(B4\)[\s\S]*data-action="voice-edit"[^>]*>직접 바꾸기[\s\S]*다시 고르기/);
+  const direct = voiceManualView({ state: defaultState(), onboarding: { ...startOnboarding({ ...defaultState(), settings: { ...defaultState().settings, voice } }), direct: true } });
+  assert.match(direct, /data-action="songs"[^>]*>‹ 돌아가기/, 'changed from the card, back goes to the songs');
 });
 
 test('the intro says search terms go to TJ', () => {

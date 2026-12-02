@@ -1693,6 +1693,12 @@ async function handleVoice(action, id) {
     if (onboarding.picks.some(p => p.status === 'looking')) { onboarding = { ...onboarding, waiting: true }; return refreshPicks(); }
     return navigate('voice-result');
   }
+  if (action === 'voice-edit') {
+    // From the songs' card: straight to the manual entry with the saved top; only the top is saved from there.
+    onboarding = { ...startOnboarding(state), direct: true };
+    leaveOnboarding();
+    return navigate('voice-manual');
+  }
   if (action === 'voice-manual') {
     const { midi } = onboardingResult(onboarding);
     if (midi !== null) onboarding = { ...onboarding, manualMidi: midi };
@@ -1714,9 +1720,9 @@ async function handleVoice(action, id) {
     try {
       next = action === 'voice-save'
         ? commitOnboarding(state, onboarding, new Date())
-        : onboarding.picks.length
-          ? commitOnboarding(state, onboarding, new Date(), { manualMidi: onboarding.manualMidi })
-          : commitManual(state, { midi: onboarding.manualMidi, voiceType: onboarding.voiceType }, new Date());
+        : onboarding.direct || !onboarding.picks.length
+          ? commitManual(state, { midi: onboarding.manualMidi, voiceType: onboarding.voiceType }, new Date())
+          : commitOnboarding(state, onboarding, new Date(), { manualMidi: onboarding.manualMidi });
     } catch (err) { return toast(err.message); }
     return saveVoice(next, '내 음역을 저장했어요.');
   }
