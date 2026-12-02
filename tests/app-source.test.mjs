@@ -107,6 +107,15 @@ test('recording in the app is for everyone, and the three timed starts count 3-2
   assert.match(source, /action === 'media-sing-start'[\s\S]{0,900}countdown\(/, 'before singing along');
 });
 
+test('a miss waits for the singer\'s choice, and ending the drill lets go of that wait', () => {
+  const source = readFileSync('src/app.js', 'utf8');
+  assert.match(source, /missChoice\(drillClimb\)/);
+  assert.match(source, /async function finishDrill[\s\S]{0,300}drillChoice\?\.\('stop'\)/);
+  assert.match(source, /action === 'drill-retry'/);
+  assert.match(source, /action === 'drill-manual'/);
+  assert.match(source, /action === 'top-manual'/);
+});
+
 test('leaving the drill screen, hiding the page or closing it ends the drill as left', () => {
   const source = readFileSync('src/app.js', 'utf8');
   assert.match(source, /visibilitychange[\s\S]{0,200}finishDrill\('left'\)/);

@@ -67,6 +67,8 @@ test('manual entry stops at the range ends, and the home card offers to set or r
   assert.match(card, /편하게 내는 최고음[\s\S]*2옥 시 \(B4\)[\s\S]*data-action="voice-edit"[^>]*>직접 바꾸기[\s\S]*다시 고르기/);
   const direct = voiceManualView({ state: defaultState(), onboarding: { ...startOnboarding({ ...defaultState(), settings: { ...defaultState().settings, voice } }), direct: true } });
   assert.match(direct, /data-action="songs"[^>]*>‹ 돌아가기/, 'changed from the card, back goes to the songs');
+  const fromPractice = voiceManualView({ state: defaultState(), onboarding: { ...startOnboarding(defaultState()), direct: true, backTo: 'practice-home' } });
+  assert.match(fromPractice, /data-action="practice-home"[^>]*>‹ 돌아가기/, 'typed in from the practice, back goes there');
 });
 
 test('the intro says search terms go to TJ', () => {

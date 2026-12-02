@@ -5,7 +5,8 @@ import { sing } from './helpers/frames.mjs';
 
 test('the tunables and patterns are the spec\'s values', () => {
   assert.ok(Object.isFrozen(DRILL) && Object.isFrozen(PATTERNS));
-  assert.equal(DRILL.band, 65);
+  assert.equal(DRILL.band, 80, 'eased: the real rounds sung on pitch scored 7, 6 and 8 of 9 at ±65');
+  assert.equal(DRILL.hitRatio, 0.5, 'at 0.4 a singer a whole note behind would hit every note');
   assert.equal(DRILL.hold, 3);
   assert.equal(DRILL.drain, 0.9);
   assert.equal(DRILL.noteSeconds, 0.6);
@@ -17,10 +18,10 @@ test('the tunables and patterns are the spec\'s values', () => {
   assert.equal(DRILL.speechMin, 15);
   assert.ok(!('countIn' in DRILL) && !('beatSeconds' in DRILL), 'the voice starts the singing, not a count');
   assert.equal(DRILL.maxRounds, 12);
-  assert.equal(DRILL.failLimit, 2);
-  assert.deepEqual(PATTERNS.five, { offsets: [0, 2, 4, 5, 7, 5, 4, 2, 0], pass: 7 });
+  assert.equal(DRILL.failLimit, 3, 'three chances at a height');
+  assert.deepEqual(PATTERNS.five, { offsets: [0, 2, 4, 5, 7, 5, 4, 2, 0], pass: 6 });
   assert.equal(PATTERNS.octave.offsets.length, 15);
-  assert.equal(PATTERNS.octave.pass, 12);
+  assert.equal(PATTERNS.octave.pass, 10);
 });
 
 test('without a speaking pitch, the first round tops out seven semitones under the comfortable top, or not at all', () => {
@@ -34,6 +35,12 @@ test('the speaking pitch is the middle of its readings, rounded; too few reading
   assert.equal(speechPitch([44, 45, 46, 47, 60].flatMap(midi => [midi, midi, midi])), 46, 'a few high words do not move it');
   assert.equal(speechPitch([...Array(14).fill(45), ...Array(20).fill(null)]), null, 'fourteen readings with a pitch are too few');
   assert.equal(speechPitch([]), null);
+});
+
+test('a climb ended to type the top by hand is a valid record', () => {
+  const record = scaleRecord(endClimb(nextClimb(startClimb(60, 'five'), { hits: 3, total: 9, passed: false }), 'manual'), { id: 'm', startedAt: '2026-12-03T10:00:00.000Z', endedAt: '2026-12-03T10:01:00.000Z', day: '2026-12-03' });
+  assert.equal(record.endReason, 'manual');
+  assert.doesNotThrow(() => validateDrill(record, 'drills[0]'));
 });
 
 test('a pain tapped by mistake is taken back: today\'s pain ends become a leave, an empty one goes', () => {
@@ -110,10 +117,10 @@ test('a round sung an octave under the piano, even a little flat, is said so and
   assert.equal(judgeRound(targets, frames([{ d: 6, midi: null }]), 'five').octaveBelow, false, 'silence is not under');
 });
 
-test('60 cents off is inside the 65-cent band; 80 cents off is not', () => {
+test('75 cents off is inside the 80-cent band; 95 cents off is not', () => {
   const targets = roundTargets(67, 'five');
-  assert.equal(judgeRound(targets, sung(targets, 0, 60), 'five').hits, 9);
-  assert.equal(judgeRound(targets, sung(targets, 0, 80), 'five').hits, 0);
+  assert.equal(judgeRound(targets, sung(targets, 0, 75), 'five').hits, 9);
+  assert.equal(judgeRound(targets, sung(targets, 0, 95), 'five').hits, 0);
 });
 
 test('silence is no hit, and one octave slip inside a note does not turn it', () => {
@@ -125,14 +132,14 @@ test('silence is no hit, and one octave slip inside a note does not turn it', ()
   assert.equal(judgeRound(targets, slipped, 'five').hits, 9);
 });
 
-test('seven of nine passes; six does not', () => {
+test('six of nine passes; five does not', () => {
   const targets = roundTargets(67, 'five');
   const wrongFrom = k => sung(targets).map(f => (f.t >= targets[k].start ? { ...f, midi: f.midi + 3 } : f));
-  assert.equal(judgeRound(targets, wrongFrom(7), 'five').passed, true);
-  assert.equal(judgeRound(targets, wrongFrom(6), 'five').passed, false);
+  assert.equal(judgeRound(targets, wrongFrom(6), 'five').passed, true);
+  assert.equal(judgeRound(targets, wrongFrom(5), 'five').passed, false);
 });
 
-test('the climb goes a semitone up on a pass, repeats once on a miss, ends after two misses in a row', () => {
+test('the climb goes a semitone up on a pass, stays on a miss, ends after three misses in a row', () => {
   let c = startClimb(66, 'five');
   assert.deepEqual([c.pattern, c.top, c.rounds, c.fails, c.status, c.endReason], ['five', 66, [], 0, 'running', null]);
   c = nextClimb(c, { hits: 9, total: 9, passed: true });
@@ -143,8 +150,10 @@ test('the climb goes a semitone up on a pass, repeats once on a miss, ends after
   assert.deepEqual([c.top, c.fails], [68, 0]);
   c = nextClimb(c, { hits: 2, total: 9, passed: false });
   c = nextClimb(c, { hits: 3, total: 9, passed: false });
+  assert.deepEqual([c.top, c.fails, c.status], [68, 2, 'running'], 'two misses still leave a chance');
+  c = nextClimb(c, { hits: 4, total: 9, passed: false });
   assert.deepEqual([c.status, c.endReason, climbTop(c)], ['ended', 'limit', 67]);
-  assert.deepEqual(c.rounds.map(r => [r.top, r.hits, r.passed]), [[66, 9, true], [67, 5, false], [67, 8, true], [68, 2, false], [68, 3, false]]);
+  assert.deepEqual(c.rounds.map(r => [r.top, r.hits, r.passed]), [[66, 9, true], [67, 5, false], [67, 8, true], [68, 2, false], [68, 3, false], [68, 4, false]]);
 });
 
 test('the climb ends at twelve rounds, at the piano\'s top, or when asked; an ended climb stays ended', () => {

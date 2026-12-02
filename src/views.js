@@ -67,7 +67,7 @@ function nudgeCard(v) {
 // The first-use guide's steps: what each is called, a line on how, and where its button goes.
 const GUIDE = Object.freeze({
   scale: { title: '음계 오르내리기', hint: '어디까지 편한지 알아봐요', action: 'begin' },
-  top: { title: '편한 최고음 저장하기', hint: '음계 결과에서 [저장하기]를 누르면 돼요', action: 'begin' },
+  top: { title: '편한 최고음 저장하기', hint: '음계 결과에서 [저장하기]를 누르면 돼요', action: 'begin', manual: true },
   song: { title: '좋아하는 곡 담고 키 보기', hint: '곡을 담으면 내 높이에 맞는 키를 알려 줘요', action: 'songs' },
 });
 
@@ -76,7 +76,7 @@ function guideCard(steps) {
   const first = steps.find(step => !step.done);
   const items = steps.map(step => {
     const g = GUIDE[step.id];
-    return `<li class="guide-step${step.done ? ' done' : ''}"><span class="guide-mark" aria-hidden="true">${step.done ? '✓' : '○'}</span><div><strong>${g.title}</strong><small>${g.hint}</small></div>${step === first ? button('하러 가기', g.action, { class: 'small' }) : ''}</li>`;
+    return `<li class="guide-step${step.done ? ' done' : ''}"><span class="guide-mark" aria-hidden="true">${step.done ? '✓' : '○'}</span><div><strong>${g.title}</strong><small>${g.hint}</small></div>${step === first || (g.manual && !step.done) ? `<span class="guide-actions">${step === first ? button('하러 가기', g.action, { class: 'small' }) : ''}${g.manual && !step.done ? '<button class="text-button" data-action="top-manual">직접 입력</button>' : ''}</span>` : ''}</li>`;
   }).join('');
   return `<section class="surface guide-card"><h2>처음 써 보기 · ${steps.filter(step => step.done).length}/3</h2><ol class="guide-steps">${items}</ol></section>`;
 }

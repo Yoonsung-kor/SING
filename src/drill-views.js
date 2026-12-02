@@ -1,6 +1,6 @@
 // The pitch practice's pages: its home (the scale climb's card), the drill page (a stage the runner draws in, and
 // the ways out), the result, and a practice's line in the records. Words only; src/drill.js decides everything.
-import { PATTERNS, painToday } from './drill.js';
+import { DRILL, PATTERNS, painToday } from './drill.js';
 import { koreanNote } from './notes.js';
 import { localDay } from './lesson.js';
 
@@ -12,7 +12,8 @@ const dayText = day => /^\d{4}-\d{2}-\d{2}$/.test(day) ? new Intl.DateTimeFormat
 const PATTERN_NAMES = { five: '5음', octave: '8음' };
 const endWords = (reason, pattern) => ({
   done: '정한 만큼 다 했어요',
-  limit: `두 번 이어서 ${PATTERNS[pattern]?.pass ?? PATTERNS.five.pass}음에 못 미쳐 여기서 마쳤어요`,
+  limit: `세 번 이어서 ${PATTERNS[pattern]?.pass ?? PATTERNS.five.pass}음에 못 미쳐 여기서 마쳤어요`,
+  manual: '최고음을 직접 입력하기로 했어요',
   range: '앱이 들려줄 수 있는 가장 높은 음까지 갔어요',
   hard: '힘들다고 알려 준 곳에서 마쳤어요',
   pain: '불편해서 바로 마쳤어요',
@@ -36,7 +37,7 @@ export function practiceHomeView(v) {
 /** The drill page: the runner draws the round in #drill-stage; the buttons stay. */
 export function drillView(v) {
   const pattern = PATTERNS[v.drillPattern] ? v.drillPattern : 'five';
-  return `<div class="narrow drill-page"><div class="lesson-header"><h1>음계 오르내리기</h1><p>${PATTERN_NAMES[pattern]} · 피아노를 듣고, 같은 음을 ‘으음—’이나 ‘아—’로 따라 해요.</p></div><div id="drill-stage" class="drill-stage"></div><div class="drill-ways-out">${button('여기부터 힘들어요', 'drill-hard', { cls: 'secondary' })}${button('그만하기', 'drill-leave', { cls: 'quiet' })}</div><button class="stop-link" data-action="drill-pain">아프거나 불편해요 · 바로 마치기</button></div>`;
+  return `<div class="narrow drill-page"><div class="lesson-header"><h1>음계 오르내리기</h1><p>${PATTERN_NAMES[pattern]} · 피아노를 듣고, 같은 음을 ‘으음—’이나 ‘아—’로 따라 해요.</p></div><div id="drill-stage" class="drill-stage"></div><div id="drill-choice" class="drill-choice"></div><div class="drill-ways-out">${button('여기부터 힘들어요', 'drill-hard', { cls: 'secondary' })}${button('그만하기', 'drill-leave', { cls: 'quiet' })}</div><button class="stop-link" data-action="drill-pain">아프거나 불편해요 · 바로 마치기</button></div>`;
 }
 
 const KEYS = { male: '남자 키', female: '여자 키' };
@@ -69,7 +70,7 @@ export function drillResultView(v) {
   const passed = record.rounds.filter(round => round.passed).length;
   const reached = Number.isInteger(record.topMidi);
   const note = reached ? `<p class="drill-top">${e(koreanNote(record.topMidi))}</p>` : '';
-  const top = !reached ? '<p>이번엔 통과한 판이 없어요. 목을 풀고 다시 해 봐요.</p>'
+  const top = !reached ? `<p>이번엔 통과한 판이 없어요. 목을 풀고 다시 해 봐요.</p>${button('최고음 직접 입력하기', 'top-manual', { cls: 'secondary small' })}`
     : suggestion?.kind === 'set' ? `<p class="eyebrow">편한 최고음은 이 정도로 나왔어요</p>${note}<p>진성으로 편하게 지나간 가장 높은 음이에요 · 통과한 판 ${passed}개</p>`
       : `<p class="eyebrow">편하게 지나간 가장 높은 음</p>${note}<p>통과한 판 ${passed}개</p>`;
   const currentTop = v.state?.settings?.voice?.comfortableHighMidi ?? null;
@@ -93,5 +94,10 @@ export function roundLine(judged, climb, voiced) {
   const score = `${judged.total}음 중 ${judged.hits}음`;
   if (climb.status !== 'running') return `${score} 맞았어요`;
   if (judged.passed) return `${score} 맞았어요 · 다음은 반음 위`;
-  return `${score} · ${PATTERNS[climb.pattern]?.pass ?? PATTERNS.five.pass}음이 필요해요. 한 번 더 해 볼게요.`;
+  return `${score} · ${PATTERNS[climb.pattern]?.pass ?? PATTERNS.five.pass}음이 필요해요.`;
+}
+
+/** After a miss with chances left: the same round again, or the top typed in by hand (ends the climb). */
+export function missChoice(climb) {
+  return `<p class="drill-ask">다시 해 볼까요? 남은 기회 ${DRILL.failLimit - climb.fails}번</p><div class="action-row">${button('다시 하기', 'drill-retry')}${button('최고음 직접 입력하기', 'drill-manual', { cls: 'secondary' })}</div>`;
 }
