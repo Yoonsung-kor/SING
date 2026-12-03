@@ -19,9 +19,9 @@ test('the tunables and patterns are the spec\'s values', () => {
   assert.ok(!('countIn' in DRILL) && !('beatSeconds' in DRILL), 'the voice starts the singing, not a count');
   assert.equal(DRILL.maxRounds, 12);
   assert.equal(DRILL.failLimit, 3, 'three chances at a height');
-  assert.deepEqual(PATTERNS.five, { offsets: [0, 2, 4, 5, 7, 5, 4, 2, 0], pass: 6 });
+  assert.deepEqual(PATTERNS.five, { offsets: [0, 2, 4, 5, 7, 5, 4, 2, 0], pass: 5 }, 'eased again on 12/3: 6 of 9 still felt like a challenge, not a try');
   assert.equal(PATTERNS.octave.offsets.length, 15);
-  assert.equal(PATTERNS.octave.pass, 10);
+  assert.equal(PATTERNS.octave.pass, 8, "more than half, as with five");
 });
 
 test('without a speaking pitch, the first round tops out seven semitones under the comfortable top, or not at all', () => {
@@ -132,11 +132,11 @@ test('silence is no hit, and one octave slip inside a note does not turn it', ()
   assert.equal(judgeRound(targets, slipped, 'five').hits, 9);
 });
 
-test('six of nine passes; five does not', () => {
+test('five of nine passes; four does not', () => {
   const targets = roundTargets(67, 'five');
   const wrongFrom = k => sung(targets).map(f => (f.t >= targets[k].start ? { ...f, midi: f.midi + 3 } : f));
-  assert.equal(judgeRound(targets, wrongFrom(6), 'five').passed, true);
-  assert.equal(judgeRound(targets, wrongFrom(5), 'five').passed, false);
+  assert.equal(judgeRound(targets, wrongFrom(5), 'five').passed, true);
+  assert.equal(judgeRound(targets, wrongFrom(4), 'five').passed, false);
 });
 
 test('the climb goes a semitone up on a pass, stays on a miss, ends after three misses in a row', () => {

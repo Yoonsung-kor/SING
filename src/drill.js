@@ -21,8 +21,8 @@ export const DRILL = Object.freeze({
 
 /** Semitones above the round's lowest note, and how many notes must be hit to pass. */
 export const PATTERNS = Object.freeze({
-  five: Object.freeze({ offsets: Object.freeze([0, 2, 4, 5, 7, 5, 4, 2, 0]), pass: 6 }),
-  octave: Object.freeze({ offsets: Object.freeze([0, 2, 4, 5, 7, 9, 11, 12, 11, 9, 7, 5, 4, 2, 0]), pass: 10 }),
+  five: Object.freeze({ offsets: Object.freeze([0, 2, 4, 5, 7, 5, 4, 2, 0]), pass: 5 }),
+  octave: Object.freeze({ offsets: Object.freeze([0, 2, 4, 5, 7, 9, 11, 12, 11, 9, 7, 5, 4, 2, 0]), pass: 8 }),
 });
 
 
