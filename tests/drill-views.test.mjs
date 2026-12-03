@@ -113,9 +113,9 @@ test('the result says the speaking pitch the climb started from, when it was hea
 
 test('no round passed says so kindly; each end has its words, with the pattern\'s pass count', () => {
   assert.ok(result(record({ rounds: [{ top: 66, hits: 3, total: 9, passed: false }], topMidi: null, endReason: 'limit' })).includes('이번엔 통과한 판이 없어요. 목을 풀고 다시 해 봐요.'));
-  const words = { done: '정한 만큼 다 했어요', limit: '세 번 이어서 6음에 못 미쳐 여기서 마쳤어요', manual: '최고음을 직접 입력하기로 했어요', range: '앱이 들려줄 수 있는 가장 높은 음까지 갔어요', hard: '힘들다고 알려 준 곳에서 마쳤어요', pain: '불편해서 바로 마쳤어요', left: '중간에 나갔어요' };
+  const words = { done: '정한 만큼 다 했어요', limit: '세 번 이어서 5음에 못 미쳐 여기서 마쳤어요', manual: '최고음을 직접 입력하기로 했어요', range: '앱이 들려줄 수 있는 가장 높은 음까지 갔어요', hard: '힘들다고 알려 준 곳에서 마쳤어요', pain: '불편해서 바로 마쳤어요', left: '중간에 나갔어요' };
   for (const [endReason, text] of Object.entries(words)) assert.ok(result(record({ endReason })).includes(text), endReason);
-  assert.ok(result(record({ endReason: 'limit', pattern: 'octave' })).includes('세 번 이어서 10음에 못 미쳐 여기서 마쳤어요'));
+  assert.ok(result(record({ endReason: 'limit', pattern: 'octave' })).includes('세 번 이어서 8음에 못 미쳐 여기서 마쳤어요'));
 });
 
 test('with no round passed, the top can still be typed in by hand', () => {
@@ -160,8 +160,8 @@ test('the three pages are reachable through renderView', () => {
 test('the line under a judged round: next step up, one more try, or that the voice was not heard', () => {
   const running = { status: 'running', pattern: 'five' };
   assert.equal(roundLine({ hits: 8, total: 9, passed: true }, running, true), '9음 중 8음 맞았어요 · 다음은 반음 위');
-  assert.equal(roundLine({ hits: 5, total: 9, passed: false }, running, true), '9음 중 5음 · 6음이 필요해요.');
-  assert.equal(roundLine({ hits: 5, total: 15, passed: false }, { status: 'running', pattern: 'octave' }, true), '15음 중 5음 · 10음이 필요해요.');
+  assert.equal(roundLine({ hits: 4, total: 9, passed: false }, running, true), '9음 중 4음 · 5음이 필요해요.');
+  assert.equal(roundLine({ hits: 5, total: 15, passed: false }, { status: 'running', pattern: 'octave' }, true), '15음 중 5음 · 8음이 필요해요.');
   assert.equal(roundLine({ hits: 9, total: 9, passed: true }, { status: 'ended', pattern: 'five' }, true), '9음 중 9음 맞았어요');
   assert.equal(roundLine({ hits: 0, total: 9, passed: false }, running, false), '소리가 잘 안 들렸어요. 평소 크기로 따라 불러 주세요.');
   assert.equal(roundLine({ hits: 0, total: 9, passed: false, octaveBelow: true }, running, true), '피아노보다 한 옥타브 낮게 불렀어요. 피아노와 같은 높이로 불러 보세요.');
