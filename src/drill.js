@@ -11,18 +11,18 @@ import { RANGE_BOUNDS } from './vocal-range.js';
  * the first round's lowest note `aboveSpeech` semitones above it).
  */
 export const DRILL = Object.freeze({
-  band: 65, hold: 3, grace: 0.25, drain: 0.9,
+  band: 80, hold: 3, grace: 0.25, drain: 0.9,
   guideSeconds: 0.6, noteSeconds: 0.6, waitVoice: 8, voiceStart: 3,
   onset: 0.2, lag: 0.15, hitRatio: 0.5,
-  maxRounds: 12, failLimit: 2, startBelow: 7, ladderSteps: 5,
+  maxRounds: 12, failLimit: 3, startBelow: 7, ladderSteps: 5,
   minMidi: 40, maxMidi: 84, quietAfter: 0.3,
   aboveSpeech: 2, speakSeconds: 3, speechMin: 15,
 });
 
 /** Semitones above the round's lowest note, and how many notes must be hit to pass. */
 export const PATTERNS = Object.freeze({
-  five: Object.freeze({ offsets: Object.freeze([0, 2, 4, 5, 7, 5, 4, 2, 0]), pass: 7 }),
-  octave: Object.freeze({ offsets: Object.freeze([0, 2, 4, 5, 7, 9, 11, 12, 11, 9, 7, 5, 4, 2, 0]), pass: 12 }),
+  five: Object.freeze({ offsets: Object.freeze([0, 2, 4, 5, 7, 5, 4, 2, 0]), pass: 6 }),
+  octave: Object.freeze({ offsets: Object.freeze([0, 2, 4, 5, 7, 9, 11, 12, 11, 9, 7, 5, 4, 2, 0]), pass: 10 }),
 });
 
 
@@ -140,7 +140,7 @@ export function scaleRecord(climb, { id, startedAt, endedAt, day }) {
   };
 }
 
-const END_REASONS = ['done', 'limit', 'range', 'hard', 'pain', 'left'];
+const END_REASONS = ['done', 'limit', 'range', 'hard', 'pain', 'left', 'manual'];
 const KEYS = {
   scale: ['id', 'kind', 'day', 'startedAt', 'endedAt', 'endReason', 'pattern', 'rounds', 'topMidi'],
   ladder: ['id', 'kind', 'day', 'startedAt', 'endedAt', 'endReason', 'goalMidi', 'steps', 'topMidi'],

@@ -8,7 +8,7 @@ import { createKaraokeRecorder } from './karaoke-recorder.js';
 import { localDay, addActivity, retireDraft } from './lesson.js';
 import { DRILL, PATTERNS, scaleStartTop, speechPitch, speechStartTop, keyFromSpeech, roundTargets, judgeRound, startClimb, nextClimb, endClimb, scaleRecord, drillCounts, painToday, topSuggestion, undoPain } from './drill.js';
 import { createDrillRunner } from './drill-runner.js';
-import { roundLine } from './drill-views.js';
+import { roundLine, missChoice } from './drill-views.js';
 import { countdown } from './countdown.js';
 import { koreanNote } from './notes.js';
 import { defaultState, openStore } from './storage.js';
@@ -93,6 +93,8 @@ let drillClimb = null;
 let drillStartedAt = null;
 let drillPattern = 'five';
 let drillSpeech = null;
+// After a miss the climb waits here for the singer's choice ('retry', 'manual', or 'stop' when the drill ends).
+let drillChoice = null;
 let drillResult = null;
 let busy = false;
 let demo = false;
@@ -1279,9 +1281,34 @@ async function startScale() {
     const judged = judgeRound(targets, frames, drillClimb.pattern);
     drillClimb = nextClimb(drillClimb, judged);
     runner.showRound(judged, roundLine(judged, drillClimb, frames.some(frame => frame.midi !== null)));
-    await wait(ROUND_PAUSE_MS);
+    if (drillClimb.status === 'running' && !judged.passed) {
+      const choice = await chooseAfterMiss();
+      if (drillRunner !== runner) return;
+      if (choice === 'manual') return finishDrill('manual');
+    } else await wait(ROUND_PAUSE_MS);
   }
   if (drillRunner === runner) finishDrill(drillClimb.endReason);
+}
+
+/** A miss with chances left: the same round again or the top by hand, shown under the stage until one is tapped. */
+function chooseAfterMiss() {
+  const place = document.querySelector('#drill-choice');
+  if (place) place.innerHTML = missChoice(drillClimb);
+  return new Promise(resolve => {
+    drillChoice = choice => {
+      drillChoice = null;
+      const shown = document.querySelector('#drill-choice');
+      if (shown) shown.innerHTML = '';
+      resolve(choice);
+    };
+  });
+}
+
+/** The comfortable top typed in by hand (the scale too hard to pass, or chosen after a miss); back goes to `backTo`. */
+function openManualTop(backTo) {
+  onboarding = { ...startOnboarding(state), direct: true, backTo };
+  leaveOnboarding();
+  navigate('voice-manual');
 }
 
 /**
@@ -1292,6 +1319,7 @@ async function finishDrill(reason) {
   const runner = drillRunner;
   if (!runner || !drillClimb) return;
   drillRunner = null;
+  drillChoice?.('stop');
   runner.stop();
   const climb = endClimb(drillClimb, reason);
   drillClimb = null;
@@ -1303,6 +1331,7 @@ async function finishDrill(reason) {
     await persist(next);
   }
   if (page !== 'drill') return;
+  if (reason === 'manual') return openManualTop('practice-home');
   if (!keep) return navigate('practice-home');
   drillResult = { record, suggestion: topSuggestion(state.settings.voice, record.topMidi), suggestionDone: false, speechMidi: drillSpeech, keyChoice: keyFromSpeech(drillSpeech), saved: false };
   navigate('drill-result');
@@ -1828,6 +1857,9 @@ async function handle(action, id) {
   if (action === 'drill-pattern' && Object.hasOwn(PATTERNS, id)) { drillPattern = id; return render(); }
   if (action === 'drill-scale') return startScale();
   if (action === 'drill-pain-undo') return undoPainToday();
+  if (action === 'drill-retry') return drillChoice?.('retry');
+  if (action === 'drill-manual') return drillChoice?.('manual');
+  if (action === 'top-manual') return openManualTop(page === 'home' ? 'home' : 'practice-home');
   // The result's challenge: the eight-note scale chosen, started from the practice home.
   if (action === 'drill-octave') { drillPattern = 'octave'; return navigate('practice-home'); }
   if (action === 'drill-leave' && !drillRunner) return navigate('practice-home');

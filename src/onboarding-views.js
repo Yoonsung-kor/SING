@@ -123,7 +123,7 @@ export function voiceManualView(v) {
   const o = v.onboarding;
   const m = o.manualMidi;
   // Changed by hand from the songs' card: back to the songs.
-  const back = o.direct ? 'songs' : o.picks.length ? 'voice-begin' : 'voice-intro';
+  const back = o.backTo ?? (o.direct ? 'songs' : o.picks.length ? 'voice-begin' : 'voice-intro');
   return `<div class="narrow voice-manual"><button class="back-button" data-action="${back}">‹ 돌아가기</button><div class="lesson-header"><h1>편하게 내는 최고음을 골라 주세요</h1><p>진성으로 불러도 편한 가장 높은 음이에요. 대략이어도 괜찮아요.</p></div>${voiceTypePicker(o)}<section class="surface voice-staff">${listenStaff(m)}<div class="voice-stepper"><button class="button secondary small" data-action="voice-step" data-id="-1"${m <= RANGE_BOUNDS.min ? ' disabled' : ''} aria-label="반음 내리기">−</button><strong class="voice-note">${e(noteLabel(m))}</strong><button class="button secondary small" data-action="voice-step" data-id="1"${m >= RANGE_BOUNDS.max ? ' disabled' : ''} aria-label="반음 올리기">＋</button></div></section><div class="action-row"><button class="button" data-action="voice-manual-save"${o.voiceType && !v.busy ? '' : ' disabled'}>저장</button></div></div>`;
 }
 

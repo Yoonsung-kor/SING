@@ -115,6 +115,9 @@ test('a new phone\'s home walks through the three first steps, the first one not
   assert.match(html, /data-action="begin"[^>]*>하러 가기</);
   assert.ok(!html.includes('오늘은 이렇게 연습해요'), 'the same three steps are not listed twice');
   assert.ok(html.indexOf('guide-card') < html.indexOf('lesson-cover'), 'under the greeting, before the practice');
+  const atTop = homeWith({ state: withGuide({ drills: [counted] }) });
+  assert.match(atTop, /data-action="top-manual"[^>]*>직접 입력</, 'the top step can be done by hand when the scale is too hard');
+  assert.equal((html.match(/data-action="top-manual"/g) ?? []).length, 1, 'by hand from the start: the scale may be too hard to pass');
 });
 
 test('the guide moves on with the records and goes away when all three are done, or in the demo', () => {
