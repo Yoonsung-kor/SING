@@ -68,6 +68,17 @@ test('validatePlaylist rejects unknown song ids, duplicates, and malformed items
   assert.throws(() => validatePlaylist(setRecommendations(p, [{ title: 'x', artist: '', reason: 'r', songUrl: 'javascript:1', range: null }], now), new Set([song.id])), /추천/);
 });
 
+test('saved recommendations keep the moment they were asked for, and only a real one', () => {
+  const song = s(1);
+  const p = addSong(createPlaylist([], 'A', now), song.id, now);
+  const item = { title: '첫눈처럼 너에게 가겠다', artist: '에일리', reason: '겨울 저녁에 어울려요.', songUrl: 'https://example.org/snow', range: null, moment: true };
+  const saved = setRecommendations(p, [item], now, { intent: 'any', fallback: false, when: { season: 'winter', timeOfDay: 'evening' } });
+  assert.equal(validatePlaylist(saved, new Set([song.id])), saved);
+  assert.equal(validatePlaylist(setRecommendations(p, [item], now, { intent: 'any', fallback: false }), new Set([song.id])).recommendations.when, undefined, 'lists saved before 12/7 still load');
+  assert.throws(() => validatePlaylist(setRecommendations(p, [item], now, { when: { season: 'winter' } }), new Set([song.id])), /추천/);
+  assert.equal(isValidRecItem({ ...item, moment: 'yes' }), false);
+});
+
 const recBase = { title: '곡', artist: '가수', reason: '이유예요.', songUrl: 'https://example.org/song' };
 
 test('recommendation items accept legacy ranges, checked v2 ranges and no range', () => {

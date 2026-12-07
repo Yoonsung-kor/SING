@@ -81,6 +81,24 @@ test('the request carries my comfortable high as a note name, and validation tur
   assert.equal(validateRecommendationRequest(withoutVoice).voice, null);
 });
 
+test('the request carries the season and time of day from the phone clock, and validation keeps only those two words', () => {
+  const songs = [1, 2, 3].map(n => createSong({ title: `곡${n}` }));
+  const playlist = songs.reduce((p, x) => addSong(p, x.id), createPlaylist([], '도전하기'));
+  const req = buildRecommendationRequest({ ...defaultState(), songs, playlists: [playlist] }, playlist.id, new Date(2026, 11, 7, 19, 30));
+  assert.deepEqual(req.when, { season: 'winter', timeOfDay: 'evening' });
+  assert.deepEqual(validateRecommendationRequest(req).when, { season: 'winter', timeOfDay: 'evening' });
+  const { when: _, ...withoutWhen } = req;
+  assert.equal(validateRecommendationRequest(withoutWhen).when, null, 'an older page sends no moment');
+  assert.throws(() => validateRecommendationRequest({ ...req, when: { season: 'monsoon', timeOfDay: 'evening' } }));
+  assert.throws(() => validateRecommendationRequest({ ...req, when: { season: 'winter', timeOfDay: 'evening', city: 'Seoul' } }), 'nothing like a place rides along');
+});
+
+test('toCandidates keeps the AI\'s moment mark only when it is exactly true', () => {
+  const item = (title, moment) => ({ ...base, title, artist: title, highest: null, vocal: null, moment });
+  const { candidates } = toCandidates({ intent: 'any', items: [item('a', true), item('b', false), item('c', 'yes'), item('d')] }, []);
+  assert.deepEqual(candidates.map(c => c.moment), [true, false, false, false]);
+});
+
 test('candidates keep one song per artist, comparing names loosely, and never merge empty artists', () => {
   const song = (title, artist) => ({ title, artist, reason: '어울려요.', songUrl: 'https://example.org/s', highest: null, vocal: null });
   const { candidates } = toCandidates({ intent: 'any', items: [song('좋은 날', 'IU'), song('밤편지', 'iu'), song('편지', '김종국'), song('좋겠다', '김종국'), song('제목1', ''), song('제목2', '')] }, []);

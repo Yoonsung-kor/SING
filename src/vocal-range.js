@@ -39,18 +39,27 @@ export function gapZone(gap) {
   return gap <= 3 ? 'challenge' : 'hard';
 }
 
-/** Up to three picks: checked songs that fit the list intent, then unchecked ones; checked misfits are dropped. */
+// If none of the first three fits the season and time of day, the first later one the AI marked for it takes the last place.
+// It comes from the same ordered list, so it has passed the same range rules.
+function withMoment(ordered, count = 3) {
+  const picked = ordered.slice(0, count);
+  if (picked.length < count || picked.some(item => item.moment === true)) return picked;
+  const extra = ordered.slice(count).find(item => item.moment === true);
+  return extra ? [...picked.slice(0, -1), extra] : picked;
+}
+
+/** Up to three picks: checked songs that fit the list intent, then unchecked ones; checked misfits are dropped. One fits the moment when it can. */
 export function pickRecommendations(items, { voice, intent }) {
   const list = Array.isArray(items) ? items : [];
-  if (!voice) return { items: list.slice(0, 3), fallback: false };
-  if (!['comfortable', 'challenge'].includes(intent)) return { items: [...list.filter(item => item.range), ...list.filter(item => !item.range)].slice(0, 3), fallback: false };
+  if (!voice) return { items: withMoment(list), fallback: false };
+  if (!['comfortable', 'challenge'].includes(intent)) return { items: withMoment([...list.filter(item => item.range), ...list.filter(item => !item.range)]), fallback: false };
   const fits = item => {
     const gap = item.range.highestMidi + candidateShift(voice.voiceType, item.vocal) - voice.comfortableHighMidi;
     return intent === 'comfortable' ? gap <= 0 : gap >= 1 && gap <= 3;
   };
   const matched = list.filter(item => item.range && fits(item));
   const unchecked = list.filter(item => !item.range);
-  const picked = [...matched, ...unchecked].slice(0, 3);
+  const picked = withMoment([...matched, ...unchecked]);
   return { items: picked, fallback: matched.length === 0 && picked.length > 0 };
 }
 

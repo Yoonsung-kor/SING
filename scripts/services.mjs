@@ -57,6 +57,7 @@ export function createServices({ apiKey, model, fetchImpl = fetch, getPage = fet
         title: c.title, artist: c.artist, reason: c.reason, songUrl: c.songUrl,
         range: range ? { highestMidi: range.highestMidi, falsettoHighestMidi: range.falsettoHighestMidi, lowestMidi: range.lowestMidi, sourceUrl: range.sourceUrl, sourceQuote: range.sourceQuote } : null,
         vocal: range?.vocal ?? c.vocal ?? null,
+        moment: c.moment === true,
       };
     });
     return { ...pickRecommendations(items, { voice: body.voice, intent }), intent };
