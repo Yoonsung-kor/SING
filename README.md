@@ -374,3 +374,4 @@ npm run check
 - [화면과 사용자 흐름](docs/ui-flows.md)
 - [AI 활용 계획](docs/ai-plan.md)
 - [개발 로드맵](docs/roadmap.md)
+- [사용자 만족도 조사 결과 (2026년 12월)](docs/survey-results.md)
