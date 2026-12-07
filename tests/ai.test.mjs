@@ -36,6 +36,19 @@ test('the recommendation schema asks for the list intent, each song\'s highest-n
   assert.doesNotMatch(seen.instructions, /나무위키|namu/i);
 });
 
+test('the recommendation asks for songs that fit the season and time of day, and marks them', async () => {
+  let seen;
+  const fetchImpl = async (url, init) => { seen = JSON.parse(init.body); return ok('{"intent":"any","items":[]}')(); };
+  await fetchRecommendations({ ...request, when: { season: 'winter', timeOfDay: 'evening' } }, { apiKey: 'k', model: 'm', fetchImpl });
+  const item = seen.text.format.schema.properties.items.items;
+  assert.ok(item.required.includes('moment'));
+  assert.deepEqual(item.properties.moment, { type: 'boolean' });
+  assert.ok(seen.input.includes('"when":{"season":"winter","timeOfDay":"evening"}'));
+  assert.match(seen.instructions, /when이 있으면/);
+  assert.match(seen.instructions, /8개 중 3개는/);
+  assert.match(seen.instructions, /moment/);
+});
+
 test('both lookups wait up to 60 seconds by default before timing out', async t => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
   for (const call of [fetchImpl => fetchRecommendations(request, { apiKey: 'k', model: 'm', fetchImpl }), fetchImpl => fetchSongRange({ title: '봄날', artist: '' }, { apiKey: 'k', model: 'm', fetchImpl })]) {

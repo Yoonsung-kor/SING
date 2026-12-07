@@ -79,6 +79,11 @@ test('consent page names OpenAI, what is sent, and what is not', () => {
   for (const text of ['OpenAI', '플레이리스트 이름', '녹음은 보내지 않아요.', '노래 리포트(따라 부르기·노래방 녹음)의 문장을 다듬을 때는 곡 제목·가수, 구간 이름, 자리의 종류와 결과, 음 이름이 함께 가요. 노래방 녹음은 기기 안에서만 분석해요. 녹음, 시간, 가사는 보내지 않아요.', 'data-action="ai-consent-accept"', '나의 기록']) assert.ok(html.includes(text), text);
 });
 
+test('consent names the season and time of day the phone sends with a recommendation', () => {
+  const html = aiConsentView({ state: defaultState(), selectedPlaylistId: 'p' });
+  assert.ok(html.includes('<li>지금 계절과 시간대 (휴대폰 시계로 정한 봄·여름·가을·겨울, 아침·낮·저녁·밤)</li>'));
+});
+
 test('consent v2 also covers MusicBrainz search and my comfortable high', () => {
   const html = aiConsentView({ state: defaultState(), selectedPlaylistId: 'p' });
   for (const text of ['AI 추천·곡 검색·영상 찾기를 쓰기 전에', 'MusicBrainz', '내 편한 최고음', '동의하고 계속하기', '최고음 찾기']) assert.ok(html.includes(text), text);
@@ -117,6 +122,20 @@ test('cards show the key that fits me, an octave down for a woman\'s song in a m
   assert.match(html, /최고음 3옥 라 ✓ · 한 옥타브 아래 기준<\/p><div class="key-row" role="img" aria-label="원키 그대로 편하게 불러요"[^]*?<span>\+2키까지 올려도 편하게 부를 수 있어요<\/span>/);
   assert.match(html, /최고음 3옥 레 ✓<\/p><div class="key-row" role="img" aria-label="지금은 −3키로 부르면 편해요"[\s\S]*<strong>지금은 −3키로 부르면 편해요<\/strong><span>한 키씩 올리면서 원키까지 도전해 봐요<\/span>/);
   assert.doesNotMatch(html, /버거우면|range-bar/);
+});
+
+test('a card the AI picked for the moment says so; others and older lists say nothing', () => {
+  const winterEvening = { intent: 'any', fallback: false, when: { season: 'winter', timeOfDay: 'evening' } };
+  const html = section([{ ...v2(70), title: '첫눈', moment: true }, { ...v2(69), title: '보통', moment: false }], { meta: winterEvening });
+  assert.match(html, /<article class="rec-card"><span class="rec-moment">겨울 저녁에 어울려요<\/span><p class="rec-title"><strong>첫눈<\/strong>/);
+  assert.equal((html.match(/rec-moment/g) || []).length, 1);
+  assert.doesNotMatch(section([{ ...v2(70), moment: true }], { meta: { intent: 'any', fallback: false } }), /rec-moment/);
+});
+
+test('before asking, the section says the season and time of day are mixed in', () => {
+  const songs = three();
+  const full = songs.reduce((p, s) => addSong(p, s.id), createPlaylist([], 'A'));
+  assert.match(view(full, songs), /리스트 이름과 담긴 곡을 보고, 실제로 있는 곡인지 확인한 곡만 골라 드려요\. 지금 계절과 시간대에 어울리는 곡도 섞어 드려요\./);
 });
 
 test('unchecked and old ranges never get a check mark, and no source is named or linked', () => {

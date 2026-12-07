@@ -61,6 +61,16 @@ test('a list without a range intent skips the extra lookups', async () => {
   assert.equal(result.items.length, 3);
 });
 
+test('recommend hands the moment to the AI and keeps one song it marked for the moment', async () => {
+  let input;
+  const items = [1, 2, 3, 4].map(i => ({ ...candidate(i), moment: i === 4 }));
+  const fetchImpl = async (url, init) => { input = JSON.parse(JSON.parse(init.body).input); return openAi({ intent: 'any', items })(); };
+  const services = createServices({ apiKey: 'k', model: 'm', fetchImpl, getPage: async () => null });
+  const result = await services.recommend(recBody(null, { when: { season: 'winter', timeOfDay: 'night' } }));
+  assert.deepEqual(input.when, { season: 'winter', timeOfDay: 'night' });
+  assert.deepEqual(result.items.map(i => [i.title, i.moment]), [['후보1', false], ['후보2', false], ['후보4', true]]);
+});
+
 test('a source page that never answers leaves that song unchecked within the budget', async () => {
   const { fetchImpl } = fakeOpenAi({ intent: 'any', items: [candidate(1, claimOf('B4', 'https://example.org/c1', '최고음 2옥타브 시(B4)'))] });
   const services = createServices({ apiKey: 'k', model: 'm', fetchImpl, getPage: () => new Promise(() => {}), budgetMs: 50 });

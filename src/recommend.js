@@ -2,6 +2,7 @@
 import { isValidRecItem, PLAYLIST_LIMITS } from './playlists.js';
 import { noteName } from './pitch.js';
 import { RANGE_BOUNDS } from './vocal-range.js';
+import { momentOf, isMoment } from './moment.js';
 
 const LETTERS = { c: 0, d: 2, e: 4, f: 5, g: 7, a: 9, b: 11 };
 const ACCIDENTALS = { '': 0, '#': 1, '♯': 1, b: -1, '♭': -1 };
@@ -60,7 +61,7 @@ export function toCandidates(raw, exclude) {
   for (const item of Array.isArray(raw?.items) ? raw.items : []) {
     if (candidates.length >= MAX_CANDIDATES) break;
     if (!item || typeof item !== 'object') continue;
-    const candidate = { title: trimmed(item.title), artist: trimmed(item.artist), reason: shortReason(item.reason), songUrl: trimmed(item.songUrl), claim: toClaim(item.highest), vocal: VOCALS.includes(item.vocal) ? item.vocal : null };
+    const candidate = { title: trimmed(item.title), artist: trimmed(item.artist), reason: shortReason(item.reason), songUrl: trimmed(item.songUrl), claim: toClaim(item.highest), vocal: VOCALS.includes(item.vocal) ? item.vocal : null, moment: item.moment === true };
     if (!isValidRecItem({ ...candidate, range: null })) continue;
     if ([...exclude, ...candidates].some(other => sameSong(other, candidate))) continue;
     const artistKey = normalizeKey(candidate.artist);
@@ -80,7 +81,7 @@ export function suggestKey(playlistSongs, candidateHighestMidi) {
   return Math.max(-12, Math.min(12, reference - candidateHighestMidi));
 }
 
-export function buildRecommendationRequest(state, playlistId) {
+export function buildRecommendationRequest(state, playlistId, now = new Date()) {
   const playlist = state.playlists.find(p => p.id === playlistId);
   if (!playlist) fail('플레이리스트를 찾지 못했어요.');
   const byId = new Map(state.songs.map(song => [song.id, song]));
@@ -94,6 +95,8 @@ export function buildRecommendationRequest(state, playlistId) {
     exclude: [...state.songs, ...(playlist.recommendations?.items || [])].map(titleArtist),
     rejected: playlist.rejected.map(titleArtist),
     voice: state.settings?.voice ? { comfortableHigh: noteName(state.settings.voice.comfortableHighMidi).scientific, voiceType: state.settings.voice.voiceType } : null,
+    // Season and time of day from the phone's clock, so a few picks can fit the moment.
+    when: momentOf(now),
   };
 }
 
@@ -110,6 +113,13 @@ function toVoice(voice) {
   return { comfortableHighMidi: midi, voiceType: voice.voiceType };
 }
 
+// An older page sends no moment; anything else must be exactly a known season and time of day.
+function toWhen(when) {
+  if (when === undefined || when === null) return null;
+  if (!isMoment(when)) fail(BAD_REQUEST);
+  return { season: when.season, timeOfDay: when.timeOfDay };
+}
+
 const isTitleArtist = entry => entry && isText(entry.title, 1, 120) && isText(entry.artist, 0, 120);
 
 export function validateRecommendationRequest(body) {
@@ -120,5 +130,5 @@ export function validateRecommendationRequest(body) {
       && isMidiOrNull(song.lowestMidi) && isMidiOrNull(song.highestMidi) && typeof song.fromAi === 'boolean')) fail(BAD_REQUEST);
   if (!Array.isArray(exclude) || exclude.length > 700 || !exclude.every(isTitleArtist)) fail(BAD_REQUEST);
   if (!Array.isArray(rejected) || rejected.length > PLAYLIST_LIMITS.maxRejected || !rejected.every(isTitleArtist)) fail(BAD_REQUEST);
-  return { ...body, voice: toVoice(body.voice) };
+  return { ...body, voice: toVoice(body.voice), when: toWhen(body.when) };
 }

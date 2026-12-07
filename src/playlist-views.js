@@ -6,6 +6,7 @@ import { voiceCard } from './onboarding-views.js';
 import { koreanNote } from './notes.js';
 import { keyRow, keyGuideHtml } from './range-graphics.js';
 import { candidateShift } from './vocal-range.js';
+import { momentWords } from './moment.js';
 
 const e = value => String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
 const songsById = state => new Map(state.songs.map(song => [song.id, song]));
@@ -49,9 +50,10 @@ function recommendationRange(item, listSongs, voice) {
   return `<p class="rec-meta">최고음 ${e(koreanNote(range.highestMidi))} ✓${notes.map(n => ` · ${n}`).join('')}</p>${keyRow(gap)}${keyGuideHtml(gap)}`;
 }
 
-function recommendationCard(item, index, listSongs, voice) {
+function recommendationCard(item, index, listSongs, voice, when) {
   const range = recommendationRange(item, listSongs, voice);
-  return `<article class="rec-card"><p class="rec-title"><strong>${e(item.title)}</strong>${item.artist ? ` · ${e(item.artist)}` : ''}</p><p class="rec-reason">${e(item.reason)}</p>${range}<p class="rec-meta">${outLink(item.songUrl, '곡 정보 ↗')}</p><div class="rec-actions"><button class="button small" data-action="rec-add" data-id="${index}">＋ 담기</button><button class="button quiet small" data-action="rec-nope" data-id="${index}">별로예요</button></div></article>`;
+  const words = item.moment === true ? momentWords(when) : '';
+  return `<article class="rec-card">${words ? `<span class="rec-moment">${e(words)}에 어울려요</span>` : ''}<p class="rec-title"><strong>${e(item.title)}</strong>${item.artist ? ` · ${e(item.artist)}` : ''}</p><p class="rec-reason">${e(item.reason)}</p>${range}<p class="rec-meta">${outLink(item.songUrl, '곡 정보 ↗')}</p><div class="rec-actions"><button class="button small" data-action="rec-add" data-id="${index}">＋ 담기</button><button class="button quiet small" data-action="rec-nope" data-id="${index}">별로예요</button></div></article>`;
 }
 
 export function recommendationSection(v, playlist) {
@@ -70,15 +72,15 @@ export function recommendationSection(v, playlist) {
     const recs = playlist.recommendations;
     const fallback = recs?.fallback ? `<p class="playlist-note">확인된 ${recs.intent === 'comfortable' ? '편한' : '도전'} 곡을 못 찾아 분위기로 골랐어요.</p>` : '';
     body = nudge + (!playlist.recommendations
-      ? `${error}<button class="button secondary" data-action="rec-fetch" data-id="${id}">추천 받기</button><p class="subtle">리스트 이름과 담긴 곡을 보고, 실제로 있는 곡인지 확인한 곡만 골라 드려요.</p>`
-      : `${error}${fallback}${items.length ? `<div class="rec-list">${items.map(({ item, index }) => recommendationCard(item, index, listSongs, voice)).join('')}</div>` : '<div class="playlist-note">받은 추천을 모두 확인했어요.</div>'}<button class="button secondary" data-action="rec-fetch" data-id="${id}">다른 곡 추천 받기</button>`);
+      ? `${error}<button class="button secondary" data-action="rec-fetch" data-id="${id}">추천 받기</button><p class="subtle">리스트 이름과 담긴 곡을 보고, 실제로 있는 곡인지 확인한 곡만 골라 드려요. 지금 계절과 시간대에 어울리는 곡도 섞어 드려요.</p>`
+      : `${error}${fallback}${items.length ? `<div class="rec-list">${items.map(({ item, index }) => recommendationCard(item, index, listSongs, voice, recs.when)).join('')}</div>` : '<div class="playlist-note">받은 추천을 모두 확인했어요.</div>'}<button class="button secondary" data-action="rec-fetch" data-id="${id}">다른 곡 추천 받기</button>`);
   }
   return `<section class="rec-section" aria-live="polite"><div class="rec-head"><h2>이 리스트에 어울리는 곡</h2><span class="rec-badge">AI 추천</span></div>${body}</section>`;
 }
 
 export function aiConsentView(v) {
   const back = 'data-action="consent-back"';
-  return `<div class="narrow"><button class="back-button" ${back}>‹ 돌아가기</button><div class="lesson-header"><h1>AI 추천·곡 검색·영상 찾기를 쓰기 전에</h1><p>추천과 최고음 찾기는 OpenAI로, 곡 검색은 TJ미디어(안 되면 MusicBrainz)로 아래 정보를 보내요.<br>처음 한 번만 확인할게요.</p></div><section class="surface"><h2>OpenAI로 보내는 정보</h2><ul class="instructions"><li>플레이리스트 이름</li><li>이 리스트에 담긴 곡의 제목·가수·내 노래방 키·원곡 최고음·최저음</li><li>이미 담아둔 모든 곡의 제목·가수 (같은 곡을 다시 추천하지 않으려고요)</li><li>이 리스트에서 ‘별로예요’를 누른 곡</li><li>내 편한 최고음 (알려주신 경우)</li></ul><p class="subtle">곡 정보와 온보딩의 ‘최고음 찾기’는 그 곡의 제목과 가수만 보내요.</p><h2>곡 검색어를 보내는 곳</h2><p class="subtle">곡을 찾을 때 입력한 검색어는 TJ미디어 노래방 검색으로 가요(안 되면 MusicBrainz). MusicBrainz는 누구나 쓰는 공개 음악 데이터베이스예요. 검색 결과는 이 기기에서만 보여주고 따로 모으지 않아요.</p><h2>곡 상세 화면에서 보내는 정보</h2><p class="subtle">곡 상세 화면을 열면 곡 제목과 가수가 YouTube 검색으로 가요. 원곡(음원 영상, 없으면 뮤직비디오)과 금영 노래방 영상을 찾으려고요.</p><p class="subtle">곡 제목과 가수가 가사 시간 정보 서비스로도 가요. 가사는 이 화면에서만 보여주고 저장하지 않아요.</p><h2>연습 피드백을 받을 때</h2><p class="subtle">노래 리포트(따라 부르기·노래방 녹음)의 문장을 다듬을 때는 곡 제목·가수, 구간 이름, 자리의 종류와 결과, 음 이름이 함께 가요. 노래방 녹음은 기기 안에서만 분석해요. 녹음, 시간, 가사는 보내지 않아요.</p><p><strong>녹음은 보내지 않아요.</strong></p><p class="subtle">동의는 ‘나의 기록 → 기록과 개인정보 관리’에서 언제든 철회할 수 있어요.</p><p class="subtle">이 앱의 서버는 하루 사용량을 세려고 기기마다 무작위 번호 하나를 받아요. 이름이나 연락처와 이어지지 않아요.</p></section><div class="action-row"><button class="button" data-action="ai-consent-accept">동의하고 계속하기</button><button class="button secondary" ${back}>돌아가기</button></div></div>`;
+  return `<div class="narrow"><button class="back-button" ${back}>‹ 돌아가기</button><div class="lesson-header"><h1>AI 추천·곡 검색·영상 찾기를 쓰기 전에</h1><p>추천과 최고음 찾기는 OpenAI로, 곡 검색은 TJ미디어(안 되면 MusicBrainz)로 아래 정보를 보내요.<br>처음 한 번만 확인할게요.</p></div><section class="surface"><h2>OpenAI로 보내는 정보</h2><ul class="instructions"><li>플레이리스트 이름</li><li>이 리스트에 담긴 곡의 제목·가수·내 노래방 키·원곡 최고음·최저음</li><li>이미 담아둔 모든 곡의 제목·가수 (같은 곡을 다시 추천하지 않으려고요)</li><li>이 리스트에서 ‘별로예요’를 누른 곡</li><li>내 편한 최고음 (알려주신 경우)</li><li>지금 계절과 시간대 (휴대폰 시계로 정한 봄·여름·가을·겨울, 아침·낮·저녁·밤)</li></ul><p class="subtle">곡 정보와 온보딩의 ‘최고음 찾기’는 그 곡의 제목과 가수만 보내요.</p><h2>곡 검색어를 보내는 곳</h2><p class="subtle">곡을 찾을 때 입력한 검색어는 TJ미디어 노래방 검색으로 가요(안 되면 MusicBrainz). MusicBrainz는 누구나 쓰는 공개 음악 데이터베이스예요. 검색 결과는 이 기기에서만 보여주고 따로 모으지 않아요.</p><h2>곡 상세 화면에서 보내는 정보</h2><p class="subtle">곡 상세 화면을 열면 곡 제목과 가수가 YouTube 검색으로 가요. 원곡(음원 영상, 없으면 뮤직비디오)과 금영 노래방 영상을 찾으려고요.</p><p class="subtle">곡 제목과 가수가 가사 시간 정보 서비스로도 가요. 가사는 이 화면에서만 보여주고 저장하지 않아요.</p><h2>연습 피드백을 받을 때</h2><p class="subtle">노래 리포트(따라 부르기·노래방 녹음)의 문장을 다듬을 때는 곡 제목·가수, 구간 이름, 자리의 종류와 결과, 음 이름이 함께 가요. 노래방 녹음은 기기 안에서만 분석해요. 녹음, 시간, 가사는 보내지 않아요.</p><p><strong>녹음은 보내지 않아요.</strong></p><p class="subtle">동의는 ‘나의 기록 → 기록과 개인정보 관리’에서 언제든 철회할 수 있어요.</p><p class="subtle">이 앱의 서버는 하루 사용량을 세려고 기기마다 무작위 번호 하나를 받아요. 이름이나 연락처와 이어지지 않아요.</p></section><div class="action-row"><button class="button" data-action="ai-consent-accept">동의하고 계속하기</button><button class="button secondary" ${back}>돌아가기</button></div></div>`;
 }
 
 export function playlistView(v) {

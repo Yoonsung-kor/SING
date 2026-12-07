@@ -1,3 +1,5 @@
+import { isMoment } from './moment.js';
+
 export const PLAYLIST_LIMITS = Object.freeze({ maxPlaylists: 50, nameMax: 30, minSongsForRecs: 3, recCount: 3, maxRejected: 200 });
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -96,6 +98,7 @@ export function isValidRecItem(item) {
   if (!item || typeof item !== 'object' || Array.isArray(item)) return false;
   if (!isText(item.title, 1, 120) || !isText(item.artist, 0, 120) || !isText(item.reason, 1, 80) || !isHttps(item.songUrl)) return false;
   if (item.vocal !== undefined && item.vocal !== null && !VOCALS.includes(item.vocal)) return false;
+  if (item.moment !== undefined && typeof item.moment !== 'boolean') return false;
   const range = item.range;
   if (range === null) return true;
   if (!range || typeof range !== 'object') return false;
@@ -120,7 +123,7 @@ export function validatePlaylist(playlist, songIdSet) {
   const recs = playlist.recommendations;
   if (recs !== null && (!recs || typeof recs !== 'object' || !isIso(recs.fetchedAt) || !Array.isArray(recs.items)
     || recs.items.length > PLAYLIST_LIMITS.recCount || !recs.items.every(isValidRecItem)
-    || (recs.intent !== undefined && !INTENTS.includes(recs.intent)) || (recs.fallback !== undefined && typeof recs.fallback !== 'boolean'))) fail(REC_ERROR);
+    || (recs.intent !== undefined && !INTENTS.includes(recs.intent)) || (recs.fallback !== undefined && typeof recs.fallback !== 'boolean') || (recs.when !== undefined && !isMoment(recs.when)))) fail(REC_ERROR);
   if (!Array.isArray(playlist.rejected) || playlist.rejected.length > PLAYLIST_LIMITS.maxRejected
     || !playlist.rejected.every(r => r && isText(r.title, 1, 120) && isText(r.artist, 0, 120))) fail(REC_ERROR);
   return playlist;

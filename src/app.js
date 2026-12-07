@@ -1532,7 +1532,7 @@ async function requestRecommendations(id) {
   if (!state.playlists.some(p => p.id === id)) return refresh();
   const valid = Array.isArray(items) ? items.filter(isValidRecItem).slice(0, PLAYLIST_LIMITS.recCount) : [];
   if (!valid.length) { recError = { id, message }; return refresh(); }
-  const meta = { intent: INTENTS.includes(payload.intent) ? payload.intent : 'any', fallback: payload.fallback === true };
+  const meta = { intent: INTENTS.includes(payload.intent) ? payload.intent : 'any', fallback: payload.fallback === true, when: request.when };
   await persist({ ...state, playlists: state.playlists.map(p => p.id === id ? setRecommendations(p, valid, new Date(), meta) : p) });
   refresh();
 }

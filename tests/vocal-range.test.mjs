@@ -36,6 +36,18 @@ test('picking keeps intent matches first, then unchecked songs, and flags fallba
   assert.equal(pickRecommendations(items, { voice: null, intent: 'challenge' }).items.length, 3);
 });
 
+test('when the AI marked songs for this season and time, one of them takes the last place if none made the three', () => {
+  const voice = { comfortableHighMidi: 71, voiceType: 'male' };
+  const v = (title, highestMidi, moment = false) => ({ title, range: highestMidi === null ? null : { highestMidi }, vocal: 'male', moment });
+  const titles = r => r.items.map(i => i.title);
+  assert.deepEqual(titles(pickRecommendations([v('ch1', 72), v('ch2', 73), v('ch3', 72), v('snow', 73, true)], { voice, intent: 'challenge' })), ['ch1', 'ch2', 'snow']);
+  assert.deepEqual(titles(pickRecommendations([v('ch1', 72), v('ch2', 73), v('unknown', null), v('snow', null, true)], { voice, intent: 'challenge' })), ['ch1', 'ch2', 'snow']);
+  assert.deepEqual(titles(pickRecommendations([v('ch1', 72), v('ch2', 73), v('ch3', 72), v('too-high', 76, true)], { voice, intent: 'challenge' })), ['ch1', 'ch2', 'ch3'], 'a moment song that misses my range never comes in');
+  assert.deepEqual(titles(pickRecommendations([v('snow', 72, true), v('ch2', 73), v('ch3', 72), v('rain', 73, true)], { voice, intent: 'challenge' })), ['snow', 'ch2', 'ch3'], 'one is enough');
+  assert.deepEqual(titles(pickRecommendations([v('a', null), v('b', null), v('c', null), v('d', null, true)], { voice: null, intent: 'any' })), ['a', 'b', 'd']);
+  assert.deepEqual(titles(pickRecommendations([v('a', 69), v('b', 76), v('c', null), v('d', null, true)], { voice, intent: 'any' })), ['a', 'b', 'd']);
+});
+
 test('a voice measured by the scale climb is kept as such; an unknown method is refused', () => {
   const voice = { comfortableHighMidi: 69, voiceType: 'male', method: 'scale', updatedAt: '2026-11-27T10:00:00.000Z', basis: [] };
   assert.doesNotThrow(() => validateVoice(voice));
